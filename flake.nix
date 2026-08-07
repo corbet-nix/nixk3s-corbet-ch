@@ -34,9 +34,16 @@
         default = self.nixosModules.k3s-host;
       };
       nixidyModules = {
+        apps = ./modules/apps;
         tenancy = ./modules/tenancy;
-        # Only module in this class - trivially the default.
-        default = self.nixidyModules.tenancy;
+        addressing = ./modules/addressing;
+        # Every module of this class: the app grammar, the tenancy model it
+        # renders its Applications into, and the band model that governs where
+        # its apps sit in the cluster's identity space. They are independent —
+        # each works alone — but importing them together is what makes the
+        # interlocks checkable (a destination missing from a project, a slot
+        # outside its repository's band), so the default carries all three.
+        default = { imports = [ ./modules/apps ./modules/tenancy ./modules/addressing ]; };
       };
 
       lib = { };
@@ -47,11 +54,15 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
 
-          # 1. The nixidy module, rendered to real manifests.
+          # 1. The nixidy modules, rendered to real manifests. The private
+          # overlay is part of the render on purpose: the app grammar's answer
+          # to "my app needs a fleet fact you refuse to express" is that a
+          # private module defines it on the rendered object, and a claim like
+          # that is worth nothing unchecked.
           env = nixidy.lib.mkEnv {
             inherit pkgs;
             modules = lib.attrValues self.nixidyModules
-              ++ [ ./examples/all/values.nix ];
+              ++ [ ./examples/all/values.nix ./examples/all/private-overlay.nix ];
           };
 
           # 2. The NixOS module, composed into a real system. Only the stubs a
@@ -67,6 +78,34 @@
         in
         {
           tenancy-renders = env.environmentPackage;
+
+          # 3. The app grammar, asserted against the manifests it actually
+          # PRODUCED — not merely evaluated. A grammar that type-checks and
+          # renders a Deployment whose selector misses its own pods is worth
+          # nothing, and only a parser looking at the output can tell.
+          apps-render = import ./checks/apps-render.nix {
+            inherit pkgs lib env;
+          };
+
+          # 4. The same grammar in the failing direction: every guard it makes
+          # (the tenancy destinations interlock, the address-literal boundary,
+          # claims-are-not-paths, the GPU wake front) gets a declaration that
+          # violates it and must be refused.
+          apps-fail-closed = import ./checks/apps-fail-closed.nix {
+            inherit pkgs lib nixidy;
+            appsModule = self.nixidyModules.apps;
+            tenancyModule = self.nixidyModules.tenancy;
+          };
+
+          # 5. The band model, both directions at once, because a guard is only
+          # worth what its failing direction proves: an in-band slot renders and
+          # the report counts it, while an out-of-band slot, an unbound origin,
+          # a full band and a doubly-claimed slot each fail eval.
+          addressing = import ./checks/addressing.nix {
+            inherit pkgs lib nixidy;
+            appsModule = self.nixidyModules.apps;
+            addressingModule = self.nixidyModules.addressing;
+          };
 
           # Forcing the derivation PATH evaluates the whole NixOS configuration —
           # every option, assertion and type check the module participates in —
