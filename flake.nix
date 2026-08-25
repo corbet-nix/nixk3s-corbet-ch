@@ -74,7 +74,25 @@
         default = { imports = [ ./modules/apps ./modules/tenancy ./modules/addressing ]; };
       };
 
-      lib = { };
+      lib = {
+        # THE CONSUMER SIDE OF THE GRAMMAR, published so it stops being copied.
+        #
+        # This repository publishes `nixk3s.apps` — what a workload declares — but published no way
+        # to CONSUME it from a catalogue, so every repository that owned one wrote its own
+        # translator and fourteen of them appeared. They were not fourteen designs: `addressingOf`
+        # was byte-identical in nine, `imageOf` in seven, and the rest of the helpers in twelve or
+        # thirteen apiece. Copies age separately, and they did — a term added to the grammar
+        # reached eight of thirteen and stopped, because the pass that added it only looked at the
+        # repositories a consumer happened to compose.
+        #
+        # A catalogue repository now calls this with its own catalogue and gets the whole
+        # declaration vocabulary, the knowledge/value split, the assertions and the warnings. What
+        # only IT knows — a WOPI host list, a retention argument, a write probe, a GPU hook — it
+        # supplies through `extend` and `extraOptions`, because roughly sixty catalogue fields are
+        # read by exactly one repository and pretending those were universal would be a worse lie
+        # than the copies were.
+        mkConsumerModule = import ./lib/consumer.nix { inherit lib; };
+      };
 
       # Two checks, because this repository has two kinds of module and neither
       # was evaluated by anything before now.
@@ -124,6 +142,28 @@
           # environment is the example file, so any difference between the two
           # rendered trees is that boolean and nothing else — which is exactly
           # what the render check reads back, file by file.
+          # THE CONSUMER FACTORY, rendered against a catalogue built to be awkward.
+          #
+          # This is the one env in this file whose catalogue is not a real thing anybody runs, and
+          # that is the point. The factory tolerates two spellings of `ports`, two of `state` and
+          # two ways of naming probes, and reads five catalogue fields through defaults -- all so
+          # thirteen existing catalogues could move onto it without being rewritten to agree on
+          # punctuation. Every one of those tolerances is a claim about catalogues this repository
+          # has never seen, and no real catalogue exercises more than half of them. So the example
+          # writes each entry in the spelling the other one does not use, and omits from one every
+          # field the other states.
+          consumerEnv = nixidy.lib.mkEnv {
+            inherit pkgs;
+            modules = [
+              self.nixidyModules.apps
+              (self.lib.mkConsumerModule {
+                namespace = "nixconsumer";
+                catalogue = (import ./examples/consumer/catalogue.nix { }).entries;
+              })
+              ./examples/consumer/values.nix
+            ];
+          };
+
           cockpitFreshEnv = nixidy.lib.mkEnv {
             inherit pkgs;
             modules = [
@@ -209,6 +249,26 @@
             inherit pkgs lib;
             env = cockpitEnv;
             envFresh = cockpitFreshEnv;
+          };
+
+          # THE FACTORY'S OWN PROMISES, off the rendered bytes. Fourteen repositories' translators
+          # collapsed into one function, so a mistake here is a mistake in every catalogue at once.
+          # THE OTHER HALF: what the factory REFUSES. The render check proves what comes out when a
+          # declaration is right; this proves what happens when one is wrong, which is the half
+          # that keeps thirteen catalogues safe.
+          consumer-eval = import ./checks/consumer-eval.nix {
+            inherit pkgs lib nixidy;
+            appsModule = self.nixidyModules.apps;
+            consumerModule = self.lib.mkConsumerModule {
+              namespace = "nixconsumer";
+              catalogue = (import ./examples/consumer/catalogue.nix { }).entries;
+            };
+            values = ./examples/consumer/values.nix;
+          };
+
+          consumer-render = import ./checks/consumer-render.nix {
+            inherit pkgs lib;
+            env = consumerEnv;
           };
 
           host-module-evaluates =
