@@ -20,7 +20,9 @@
 
   # The one cluster fact the grammar refuses to guess for node-path state: which node holds the
   # directory. Set once here instead of in the declaration, exactly as a real consumer would.
-  nixk3s.appPlatform.hostPathNodeSelector = { "kubernetes.io/hostname" = "example-node"; };
+  nixk3s.appPlatform.hostPathNodeSelector = {
+    "kubernetes.io/hostname" = "example-node";
+  };
 
   # The band model, with the layout a consumer supplies. The cockpit hands it an origin and a slot;
   # which band that origin binds, and where the band sits in the number space, is fleet layout and
@@ -55,7 +57,10 @@
 
       # The identity the image's root entrypoint drops to. Invented numbers: on a real fleet these
       # are the ownership of the directory below, and they come from wherever that is decided.
-      posixIdentity = { uid = 4242; gid = 4242; };
+      posixIdentity = {
+        uid = 4242;
+        gid = 4242;
+      };
 
       # WHAT BACKS the directory — the half the catalogue cannot supply. `Directory` is the default
       # and is not restated: the catalogue marks this one as having to hold data already, so the
@@ -68,8 +73,16 @@
       # There is no `liveness` entry because the catalogue refuses one, and budgeting a refused
       # probe is an eval error rather than an override.
       probes = {
-        startup = { periodSeconds = 3; failureThreshold = 40; timeoutSeconds = 5; };
-        readiness = { periodSeconds = 5; failureThreshold = 30; timeoutSeconds = 5; };
+        startup = {
+          periodSeconds = 3;
+          failureThreshold = 40;
+          timeoutSeconds = 5;
+        };
+        readiness = {
+          periodSeconds = 5;
+          failureThreshold = 30;
+          timeoutSeconds = 5;
+        };
       };
 
       # Two keys out of one Secret, by name. The values never pass through Nix.

@@ -23,7 +23,13 @@
 #
 # Every band, base and slot below is invented for this file. The module ships
 # none, and neither does this check: what is being verified is the mechanism.
-{ pkgs, lib, nixidy, appsModule, addressingModule }:
+{
+  pkgs,
+  lib,
+  nixidy,
+  appsModule,
+  addressingModule,
+}:
 let
   base = {
     nixidy.target.repository = "https://example.com/example-org/example-gitops.git";
@@ -76,23 +82,28 @@ let
     slot = 33;
   };
 
-  mkEnv = values: nixidy.lib.mkEnv {
-    inherit pkgs;
-    modules = [ appsModule addressingModule base values ];
-  };
+  mkEnv =
+    values:
+    nixidy.lib.mkEnv {
+      inherit pkgs;
+      modules = [
+        appsModule
+        addressingModule
+        base
+        values
+      ];
+    };
 
-  renders = values:
-    (builtins.tryEval (builtins.seq (mkEnv values).environmentPackage.drvPath true)).success;
+  renders =
+    values: (builtins.tryEval (builtins.seq (mkEnv values).environmentPackage.drvPath true)).success;
 
   # The assertions themselves, rather than the throw they eventually cause:
   # `tryEval` can only say THAT a render was refused, and half of what is being
   # checked here is what the refusal says.
-  failures = values:
-    map (a: a.message)
-      (lib.filter (a: !a.assertion) (mkEnv values).config.nixidy.assertions);
+  failures =
+    values: map (a: a.message) (lib.filter (a: !a.assertion) (mkEnv values).config.nixidy.assertions);
 
-  fired = values:
-    map (w: w.message) (lib.filter (w: w.when) (mkEnv values).config.nixidy.warnings);
+  fired = values: map (w: w.message) (lib.filter (w: w.when) (mkEnv values).config.nixidy.warnings);
 
   ## ---------------------------------------------------------------------
   ## The failing direction
@@ -103,13 +114,21 @@ let
     # THE GUARD: a real slot, in a real band, that is not this repository's
     # band. Nothing here moves it — the number is already an identity in every
     # address space the fleet maps it into.
-    slot-outside-its-repositorys-band = goodApp // { slot = 64; };
+    slot-outside-its-repositorys-band = goodApp // {
+      slot = 64;
+    };
 
-    slot-outside-every-declared-band = goodApp // { slot = 200; };
+    slot-outside-every-declared-band = goodApp // {
+      slot = 200;
+    };
 
-    app-that-names-no-origin = goodApp // { origin = null; };
+    app-that-names-no-origin = goodApp // {
+      origin = null;
+    };
 
-    origin-that-binds-no-band = goodApp // { origin = "example-repo-unbound"; };
+    origin-that-binds-no-band = goodApp // {
+      origin = "example-repo-unbound";
+    };
 
     # THE GPU OVERRIDE, PROVED BY ITS REFUSAL. Slot 33 is inside `example-alpha`,
     # which is exactly the band this app's origin binds — so without the override
@@ -117,12 +136,17 @@ let
     # burning the device moves the app to `example-burn` whatever its origin
     # bound. A check that only asserted the passing direction could not tell the
     # override from a no-op.
-    gpu-app-in-its-origins-band-instead-of-the-gpu-band = goodApp // { gpu = true; };
+    gpu-app-in-its-origins-band-instead-of-the-gpu-band = goodApp // {
+      gpu = true;
+    };
 
     # And the override does not hand out a licence to sit anywhere: a burning app
     # outside the GPU band is refused just as squarely as a non-burning one
     # outside its origin's.
-    gpu-app-outside-the-gpu-band = goodApp // { gpu = true; slot = 64; };
+    gpu-app-outside-the-gpu-band = goodApp // {
+      gpu = true;
+      slot = 64;
+    };
   };
 
   # Cases that perturb the model itself; each keeps one valid app alongside, so
@@ -145,7 +169,10 @@ let
     };
 
     two-bands-over-one-slot = {
-      nixk3s.addressing.bands.example-overlap = { base = 33; size = 4; };
+      nixk3s.addressing.bands.example-overlap = {
+        base = 33;
+        size = 4;
+      };
     };
 
     # A RESERVATION IS HELD TO THE SAME BAND RULE AS AN APP. It renders nothing, which is exactly
@@ -186,9 +213,18 @@ let
     # "this band is full", at eval, naming what fills it.
     an-app-bound-to-a-full-band = {
       nixk3s.apps = {
-        example-narrow-one = goodApp // { origin = "example-repo-narrow"; slot = 64; };
-        example-narrow-two = goodApp // { origin = "example-repo-narrow"; slot = 65; };
-        example-narrow-three = goodApp // { origin = "example-repo-narrow"; slot = null; };
+        example-narrow-one = goodApp // {
+          origin = "example-repo-narrow";
+          slot = 64;
+        };
+        example-narrow-two = goodApp // {
+          origin = "example-repo-narrow";
+          slot = 65;
+        };
+        example-narrow-three = goodApp // {
+          origin = "example-repo-narrow";
+          slot = null;
+        };
       };
     };
 
@@ -200,12 +236,21 @@ let
     # the app's own `rendersService` rather than re-derive the fact.
     an-app-addressed-through-its-companion-bound-to-a-full-band = {
       nixk3s.apps = {
-        example-narrow-one = goodApp // { origin = "example-repo-narrow"; slot = 64; };
-        example-narrow-two = goodApp // { origin = "example-repo-narrow"; slot = 65; };
+        example-narrow-one = goodApp // {
+          origin = "example-repo-narrow";
+          slot = 64;
+        };
+        example-narrow-two = goodApp // {
+          origin = "example-repo-narrow";
+          slot = 65;
+        };
         example-narrow-front = {
           image = goodApp.image;
           origin = "example-repo-narrow";
-          companions.web = { image = goodApp.image; ports.http.number = 8080; };
+          companions.web = {
+            image = goodApp.image;
+            ports.http.number = 8080;
+          };
         };
       };
     };
@@ -217,13 +262,11 @@ let
     lib.mapAttrs (_: app: { nixk3s.apps.example-control = app; }) appCases
     // lib.mapAttrs (_: withControl) modelCases;
 
-  wronglyRendered =
-    lib.attrNames (lib.filterAttrs (_: v: v) (lib.mapAttrs (_: renders) mustFail));
+  wronglyRendered = lib.attrNames (lib.filterAttrs (_: v: v) (lib.mapAttrs (_: renders) mustFail));
 
   # Every case must also produce a message; a case refused by the wrong guard,
   # or by a type error, would otherwise pass this check silently.
-  silentlyRefused =
-    lib.attrNames (lib.filterAttrs (_: values: failures values == [ ]) mustFail);
+  silentlyRefused = lib.attrNames (lib.filterAttrs (_: values: failures values == [ ]) mustFail);
 
   ## ---------------------------------------------------------------------
   ## The grammar, which `enable` does not govern
@@ -241,27 +284,33 @@ let
   ## also why `silentlyRefused` above must not be extended to cover them.
   ## ---------------------------------------------------------------------
 
-  mkEnvOff = values: nixidy.lib.mkEnv {
-    inherit pkgs;
-    modules = [
-      appsModule
-      addressingModule
-      base
-      { nixk3s.addressing.enable = lib.mkForce false; }
-      values
-    ];
-  };
+  mkEnvOff =
+    values:
+    nixidy.lib.mkEnv {
+      inherit pkgs;
+      modules = [
+        appsModule
+        addressingModule
+        base
+        { nixk3s.addressing.enable = lib.mkForce false; }
+        values
+      ];
+    };
 
-  rendersOff = values:
-    (builtins.tryEval (builtins.seq (mkEnvOff values).environmentPackage.drvPath true)).success;
+  rendersOff =
+    values: (builtins.tryEval (builtins.seq (mkEnvOff values).environmentPackage.drvPath true)).success;
 
   illTyped = {
     slot-that-is-not-a-number = {
-      nixk3s.apps.example-control = goodApp // { slot = "thirty-three"; };
+      nixk3s.apps.example-control = goodApp // {
+        slot = "thirty-three";
+      };
     };
 
     origin-that-is-not-a-name = {
-      nixk3s.apps.example-control = goodApp // { origin = 1; };
+      nixk3s.apps.example-control = goodApp // {
+        origin = 1;
+      };
     };
 
     # THE MESSAGE-ONLY SHAPE, which a search for unrendered options misses:
@@ -279,23 +328,25 @@ let
     # evaluates it.
     band-description-that-throws = {
       nixk3s.apps.example-control = goodApp;
-      nixk3s.addressing.bands.example-alpha.description =
-        lib.mkForce (throw "a description nothing reads is a description nothing checks");
+      nixk3s.addressing.bands.example-alpha.description = lib.mkForce (
+        throw "a description nothing reads is a description nothing checks"
+      );
     };
   };
 
-  wronglyRenderedIllTyped =
-    lib.attrNames (lib.filterAttrs (_: v: v) (lib.mapAttrs (_: renders) illTyped));
+  wronglyRenderedIllTyped = lib.attrNames (
+    lib.filterAttrs (_: v: v) (lib.mapAttrs (_: renders) illTyped)
+  );
 
-  wronglyRenderedIllTypedWhileOff =
-    lib.attrNames (lib.filterAttrs (_: v: v) (lib.mapAttrs (_: rendersOff) illTyped));
+  wronglyRenderedIllTypedWhileOff = lib.attrNames (
+    lib.filterAttrs (_: v: v) (lib.mapAttrs (_: rendersOff) illTyped)
+  );
 
   ## ---------------------------------------------------------------------
   ## What the refusal SAYS
   ## ---------------------------------------------------------------------
 
-  outOfBandMessage =
-    lib.concatStringsSep "\n" (failures mustFail.slot-outside-its-repositorys-band);
+  outOfBandMessage = lib.concatStringsSep "\n" (failures mustFail.slot-outside-its-repositorys-band);
 
   # An out-of-band refusal is only actionable if it names all four: which app,
   # which number, the band the number is in, and the band it should be in.
@@ -309,11 +360,13 @@ let
 
   missingFromMessage = lib.filter (s: !(lib.hasInfix s outOfBandMessage)) requiredInMessage;
 
-  fullBandMessage =
-    lib.concatStringsSep "\n" (failures mustFail.an-app-bound-to-a-full-band);
+  fullBandMessage = lib.concatStringsSep "\n" (failures mustFail.an-app-bound-to-a-full-band);
 
-  missingFromFullMessage =
-    lib.filter (s: !(lib.hasInfix s fullBandMessage)) [ "FULL" "example-narrow" "example-narrow-three" ];
+  missingFromFullMessage = lib.filter (s: !(lib.hasInfix s fullBandMessage)) [
+    "FULL"
+    "example-narrow"
+    "example-narrow-three"
+  ];
 
   ## ---------------------------------------------------------------------
   ## The positive direction
@@ -343,7 +396,10 @@ let
       # `example-alpha` and `example-control` above sits there at 33 — while this
       # app, from the SAME origin, sits at 96 in `example-burn` because it burns
       # the device. Both render, and neither needed a per-app escape.
-      example-burner = goodApp // { gpu = true; slot = 96; };
+      example-burner = goodApp // {
+        gpu = true;
+        slot = 96;
+      };
     };
   };
 
@@ -358,12 +414,21 @@ let
   # that says yes to everything.
   unpublishedInAFullBand = withControl {
     nixk3s.apps = {
-      example-narrow-one = goodApp // { origin = "example-repo-narrow"; slot = 64; };
-      example-narrow-two = goodApp // { origin = "example-repo-narrow"; slot = 65; };
+      example-narrow-one = goodApp // {
+        origin = "example-repo-narrow";
+        slot = 64;
+      };
+      example-narrow-two = goodApp // {
+        origin = "example-repo-narrow";
+        slot = 65;
+      };
       example-narrow-quiet = {
         image = goodApp.image;
         origin = "example-repo-narrow";
-        ports.metrics = { number = 9100; publish = false; };
+        ports.metrics = {
+          number = 9100;
+          publish = false;
+        };
       };
     };
   };
@@ -429,12 +494,19 @@ let
 
   # A full band reports no next slot at all — the same fact the eval error is
   # made of, read from the other side.
-  fullReport = (mkEnv (withControl {
-    nixk3s.apps = {
-      example-narrow-one = goodApp // { origin = "example-repo-narrow"; slot = 64; };
-      example-narrow-two = goodApp // { origin = "example-repo-narrow"; slot = 65; };
-    };
-  })).config.nixk3s.addressing.report;
+  fullReport =
+    (mkEnv (withControl {
+      nixk3s.apps = {
+        example-narrow-one = goodApp // {
+          origin = "example-repo-narrow";
+          slot = 64;
+        };
+        example-narrow-two = goodApp // {
+          origin = "example-repo-narrow";
+          slot = 65;
+        };
+      };
+    })).config.nixk3s.addressing.report;
 
   fullBandHasNoNextSlot = fullReport.example-narrow.nextFree == null;
 
@@ -447,8 +519,14 @@ let
   # number to use rather than left to guess it.
   warned = fired (withControl {
     nixk3s.apps = {
-      example-narrow-one = goodApp // { origin = "example-repo-narrow"; slot = 64; };
-      example-narrow-two = goodApp // { origin = "example-repo-narrow"; slot = null; };
+      example-narrow-one = goodApp // {
+        origin = "example-repo-narrow";
+        slot = 64;
+      };
+      example-narrow-two = goodApp // {
+        origin = "example-repo-narrow";
+        slot = null;
+      };
     };
   });
 
@@ -462,65 +540,114 @@ let
 in
 lib.throwIf (!controlRenders)
   "nixk3s.addressing: the control declaration does not render, so every negative case below proves nothing."
-  (lib.throwIf (!controlRendersWhileOff)
-    ("nixk3s.addressing: the control declaration does not render with `enable = false`, so the grammar "
-      + "cases below prove only that the module refuses everything while it is switched off.")
-    (lib.throwIf (!unpublishedPortNeedsNoSlot)
-      ("nixk3s.addressing asked for a slot from an app that publishes no ports and therefore renders no "
-        + "Service. It has no in-cluster address to name, and the band it is bound to is full — so this "
-        + "is an app refused for an address it does not have. `addressable` must read the app's own "
-        + "`rendersService`, not whether it happens to declare a port.")
-      (lib.throwIf (wronglyRenderedIllTyped != [ ])
-        ("nixk3s.addressing accepted ill-typed declarations with the band model ENABLED: "
-          + lib.concatStringsSep ", " wronglyRenderedIllTyped)
-        (lib.throwIf (wronglyRenderedIllTypedWhileOff != [ ])
-          ("nixk3s.addressing accepted ill-typed declarations with the band model DISABLED: "
-            + lib.concatStringsSep ", " wronglyRenderedIllTypedWhileOff
-            + ". A type that only holds while a flag is set is not a type — the value is being declared "
-            + "either way, and the repository that has not switched the model on yet is exactly the one "
-            + "accumulating the mistakes.")
-          (lib.throwIf (wronglyRendered != [ ])
-            ("nixk3s.addressing rendered declarations it must have refused: "
-              + lib.concatStringsSep ", " wronglyRendered)
-            (lib.throwIf (silentlyRefused != [ ])
-              ("nixk3s.addressing refused these without an assertion message, so something other than its own "
-                + "guards stopped them: " + lib.concatStringsSep ", " silentlyRefused)
-              (lib.throwIf (missingFromMessage != [ ])
-                ("nixk3s.addressing refused an out-of-band slot with a message that never says "
-                  + lib.concatStringsSep ", " missingFromMessage + ":\n" + outOfBandMessage)
-                (lib.throwIf (missingFromFullMessage != [ ])
-                  ("nixk3s.addressing refused an app on a full band without saying "
-                    + lib.concatStringsSep ", " missingFromFullMessage + ":\n" + fullBandMessage)
-                  (lib.throwIf (wrongFacts != [ ])
-                    ("nixk3s.addressing reports the wrong occupancy: "
-                      + lib.concatMapStringsSep "; "
-                      (f: "${f.what}: expected ${f.expected}, got ${f.actual}")
-                      wrongFacts)
-                    (lib.throwIf (!fullBandHasNoNextSlot)
-                      "nixk3s.addressing offers a next free slot in a band that is full."
-                      (lib.throwIf (missingWarnings != [ ])
-                        ("nixk3s.addressing never warned about " + lib.concatStringsSep ", " missingWarnings
-                          + ". What it warned about instead:\n" + warnedText)
-                        (pkgs.writeText "nixk3s-addressing" ''
-                          the control renders, and the report counts it:
-                          ${lib.concatMapStringsSep "\n" (f: "  ok       ${f.what}: ${f.actual}") reportFacts}
+  (
+    lib.throwIf (!controlRendersWhileOff)
+      (
+        "nixk3s.addressing: the control declaration does not render with `enable = false`, so the grammar "
+        + "cases below prove only that the module refuses everything while it is switched off."
+      )
+      (
+        lib.throwIf (!unpublishedPortNeedsNoSlot)
+          (
+            "nixk3s.addressing asked for a slot from an app that publishes no ports and therefore renders no "
+            + "Service. It has no in-cluster address to name, and the band it is bound to is full — so this "
+            + "is an app refused for an address it does not have. `addressable` must read the app's own "
+            + "`rendersService`, not whether it happens to declare a port."
+          )
+          (
+            lib.throwIf (wronglyRenderedIllTyped != [ ])
+              (
+                "nixk3s.addressing accepted ill-typed declarations with the band model ENABLED: "
+                + lib.concatStringsSep ", " wronglyRenderedIllTyped
+              )
+              (
+                lib.throwIf (wronglyRenderedIllTypedWhileOff != [ ])
+                  (
+                    "nixk3s.addressing accepted ill-typed declarations with the band model DISABLED: "
+                    + lib.concatStringsSep ", " wronglyRenderedIllTypedWhileOff
+                    + ". A type that only holds while a flag is set is not a type — the value is being declared "
+                    + "either way, and the repository that has not switched the model on yet is exactly the one "
+                    + "accumulating the mistakes."
+                  )
+                  (
+                    lib.throwIf (wronglyRendered != [ ])
+                      (
+                        "nixk3s.addressing rendered declarations it must have refused: "
+                        + lib.concatStringsSep ", " wronglyRendered
+                      )
+                      (
+                        lib.throwIf (silentlyRefused != [ ])
+                          (
+                            "nixk3s.addressing refused these without an assertion message, so something other than its own "
+                            + "guards stopped them: "
+                            + lib.concatStringsSep ", " silentlyRefused
+                          )
+                          (
+                            lib.throwIf (missingFromMessage != [ ])
+                              (
+                                "nixk3s.addressing refused an out-of-band slot with a message that never says "
+                                + lib.concatStringsSep ", " missingFromMessage
+                                + ":\n"
+                                + outOfBandMessage
+                              )
+                              (
+                                lib.throwIf (missingFromFullMessage != [ ])
+                                  (
+                                    "nixk3s.addressing refused an app on a full band without saying "
+                                    + lib.concatStringsSep ", " missingFromFullMessage
+                                    + ":\n"
+                                    + fullBandMessage
+                                  )
+                                  (
+                                    lib.throwIf (wrongFacts != [ ])
+                                      (
+                                        "nixk3s.addressing reports the wrong occupancy: "
+                                        + lib.concatMapStringsSep "; " (f: "${f.what}: expected ${f.expected}, got ${f.actual}") wrongFacts
+                                      )
+                                      (
+                                        lib.throwIf (!fullBandHasNoNextSlot)
+                                          "nixk3s.addressing offers a next free slot in a band that is full."
+                                          (
+                                            lib.throwIf (missingWarnings != [ ])
+                                              (
+                                                "nixk3s.addressing never warned about "
+                                                + lib.concatStringsSep ", " missingWarnings
+                                                + ". What it warned about instead:\n"
+                                                + warnedText
+                                              )
+                                              (
+                                                pkgs.writeText "nixk3s-addressing" ''
+                                                  the control renders, and the report counts it:
+                                                  ${lib.concatMapStringsSep "\n" (f: "  ok       ${f.what}: ${f.actual}") reportFacts}
 
-                          every guard fires:
-                          ${lib.concatMapStringsSep "\n" (n: "  refused  ${n}") (lib.attrNames mustFail)}
+                                                  every guard fires:
+                                                  ${lib.concatMapStringsSep "\n" (n: "  refused  ${n}") (lib.attrNames mustFail)}
 
-                          and the grammar is checked whether or not the model is enforced —
-                          each of these is refused with `enable` both true and false:
-                          ${lib.concatMapStringsSep "\n" (n: "  refused  ${n}") (lib.attrNames illTyped)}
+                                                  and the grammar is checked whether or not the model is enforced —
+                                                  each of these is refused with `enable` both true and false:
+                                                  ${lib.concatMapStringsSep "\n" (n: "  refused  ${n}") (lib.attrNames illTyped)}
 
-                          and it says why — the out-of-band slot:
+                                                  and it says why — the out-of-band slot:
 
-                          ${outOfBandMessage}
+                                                  ${outOfBandMessage}
 
-                          the full band:
+                                                  the full band:
 
-                          ${fullBandMessage}
+                                                  ${fullBandMessage}
 
-                          the warnings, before either becomes an error:
+                                                  the warnings, before either becomes an error:
 
-                          ${warnedText}
-                        ''))))))))))))
+                                                  ${warnedText}
+                                                ''
+                                              )
+                                          )
+                                      )
+                                  )
+                              )
+                          )
+                      )
+                  )
+              )
+          )
+      )
+  )

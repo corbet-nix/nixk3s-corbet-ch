@@ -1,24 +1,31 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-{ lib, config, pkgs, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.nixk3s.host;
 
-  nodeLabelFlags = lib.mapAttrsToList
-    (name: value: "--node-label=${name}=${value}")
-    cfg.nodeLabels;
+  nodeLabelFlags = lib.mapAttrsToList (name: value: "--node-label=${name}=${value}") cfg.nodeLabels;
 
   # --disable is a k3s SERVER-only flag; on an agent node k3s doesn't
   # recognize it at all, so only render it when this host is a server.
-  disableFlags = lib.optionals (cfg.role == "server")
-    (map (c: "--disable=${c}") cfg.disableComponents);
+  disableFlags = lib.optionals (cfg.role == "server") (
+    map (c: "--disable=${c}") cfg.disableComponents
+  );
 in
 {
   options.nixk3s.host = {
     enable = lib.mkEnableOption "a declarative bare-metal k3s host";
 
     role = lib.mkOption {
-      type = lib.types.enum [ "server" "agent" ];
+      type = lib.types.enum [
+        "server"
+        "agent"
+      ];
       default = "server";
       description = ''
         k3s role for this node. `"server"` runs the control plane (and, on a
@@ -30,7 +37,9 @@ in
     nodeLabels = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = { };
-      example = { "gpu" = "amd"; };
+      example = {
+        "gpu" = "amd";
+      };
       description = ''
         Kubernetes node labels applied via `--node-label=<key>=<value>` flags.
 
@@ -72,7 +81,11 @@ in
 
     disableComponents = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [ "traefik" "servicelb" "local-storage" ];
+      default = [
+        "traefik"
+        "servicelb"
+        "local-storage"
+      ];
       description = ''
         k3s bundled components to disable via `--disable=<name>`. The default
         turns off k3s's batteries-included Traefik ingress, ServiceLB load

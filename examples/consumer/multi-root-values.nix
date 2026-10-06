@@ -28,15 +28,17 @@
 
     vendor = {
       service = "vendor";
-      generatedManifests = [ ''
-        apiVersion: v1
-        kind: ConfigMap
-        metadata:
-          name: example-vendor
-          namespace: example-control
-        data:
-          source: vendor
-      '' ];
+      generatedManifests = [
+        ''
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: example-vendor
+            namespace: example-control
+          data:
+            source: vendor
+        ''
+      ];
       credentials.chartToken = {
         secret = "example-vendor-credentials";
         key = "chart-token";
@@ -64,11 +66,17 @@
       volumeName = "agent-config";
     };
     resources = {
-      requests = { cpu = "25m"; memory = "32Mi"; };
+      requests = {
+        cpu = "25m";
+        memory = "32Mi";
+      };
       limits.memory = "128Mi";
     };
     companionResources.telemetry = {
-      requests = { cpu = "5m"; memory = "8Mi"; };
+      requests = {
+        cpu = "5m";
+        memory = "8Mi";
+      };
       limits.memory = "32Mi";
     };
   };
@@ -78,21 +86,23 @@
   nixmulti.tools.aardvark.tool = "inspector";
 
   # Conversely, this fixed root precedes `services` but its name sorts after `vendor`.
-  nixmulti.jobs.zz-nightly.manifests = [ ''
-    apiVersion: batch/v1
-    kind: CronJob
-    metadata:
-      name: example-nightly
-      namespace: example-control
-    spec:
-      schedule: "0 4 * * *"
-      jobTemplate:
-        spec:
-          template:
-            spec:
-              restartPolicy: Never
-              containers:
-                - name: sweep
-                  image: registry.example.com/example-org/sweep:1
-  '' ];
+  nixmulti.jobs.zz-nightly.manifests = [
+    ''
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: example-nightly
+        namespace: example-control
+      spec:
+        schedule: "0 4 * * *"
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: sweep
+                    image: registry.example.com/example-org/sweep:1
+    ''
+  ];
 }

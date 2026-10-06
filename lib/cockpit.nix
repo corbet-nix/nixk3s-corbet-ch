@@ -29,7 +29,7 @@
 # older per-resource shape, so there is nothing to translate. Room is left for both. Nothing about
 # either is invented here, because a catalogue entry written from a guess is worse than a missing
 # one: the missing entry is visible.
-{}:
+{ }:
 {
   faces = {
     homarr = {
@@ -66,7 +66,10 @@
 
       # WHICH uid it drops TO is a fleet fact, delivered through these two variables. The catalogue
       # knows the SPELLING; the numbers come from whoever owns the directory being chowned.
-      dropsPrivilegesVia = { user = "PUID"; group = "PGID"; };
+      dropsPrivilegesVia = {
+        user = "PUID";
+        group = "PGID";
+      };
 
       # The other half of that shape, as a class rather than a number: the process may drop
       # privileges, it may never regain them.

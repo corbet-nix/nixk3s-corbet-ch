@@ -55,7 +55,12 @@ let
   # without a matching security benefit in a single-operator setting. A
   # multi-tenant cluster with mutually distrusting tenants should tighten
   # this per project.
-  defaultWhitelist = [{ group = "*"; kind = "*"; }];
+  defaultWhitelist = [
+    {
+      group = "*";
+      kind = "*";
+    }
+  ];
 
   # A namespace this project ANCHORS — rendered as a real Namespace object inside the
   # same early-wave tenancy Application as the AppProjects, instead of being left to
@@ -193,15 +198,17 @@ let
     spec = {
       description = project.description;
       sourceRepos = project.sourceRepos;
-      destinations = map
-        (namespace: { inherit namespace; server = cfg.destinationServer; })
-        project.destinationNamespaces;
+      destinations = map (namespace: {
+        inherit namespace;
+        server = cfg.destinationServer;
+      }) project.destinationNamespaces;
       clusterResourceWhitelist = project.clusterResourceWhitelist;
       namespaceResourceWhitelist = project.namespaceResourceWhitelist;
     };
   };
 
-  mkNamespace = name: ns:
+  mkNamespace =
+    name: ns:
     let
       anns =
         lib.optionalAttrs (ns.syncWave != null) { "argocd.argoproj.io/sync-wave" = ns.syncWave; }
@@ -211,9 +218,11 @@ let
     {
       apiVersion = "v1";
       kind = "Namespace";
-      metadata = { inherit name; }
-        // lib.optionalAttrs (anns != { }) { annotations = anns; }
-        // lib.optionalAttrs (ns.labels != { }) { labels = ns.labels; };
+      metadata = {
+        inherit name;
+      }
+      // lib.optionalAttrs (anns != { }) { annotations = anns; }
+      // lib.optionalAttrs (ns.labels != { }) { labels = ns.labels; };
     };
 
   # Every anchored namespace across every project, flattened to one attrset keyed by

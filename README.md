@@ -73,6 +73,13 @@ production-lived answer:
   nixidy render → commit → Argo CD sync, with the rendered tree excluded from
   the render trigger (no loops).
 
+## Boundary
+
+nixk3s owns cluster orchestration: the k3s host, the nixidy app grammar, tenancy,
+the addressing guard, and the GitOps spine — and nothing about app kinds.
+Single-host containers live in nixpods, nixdocker, and nixlxc; full VMs live in
+nixvm. Those substrates are peers, not layers below k3s.
+
 ## Status
 
 **Pre-alpha, fully dogfooded.** The spine is real: it runs a production

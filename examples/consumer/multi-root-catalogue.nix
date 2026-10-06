@@ -73,22 +73,31 @@
     state = { };
     singleWriter = true;
     companions.telemetry = {
-      mounts.config = [{
-        mountPath = "/etc/telemetry/agent.conf";
-        subPath = "agent.conf";
-        readOnly = true;
-      }];
+      mounts.config = [
+        {
+          mountPath = "/etc/telemetry/agent.conf";
+          subPath = "agent.conf";
+          readOnly = true;
+        }
+      ];
     };
-    init = [{
-      name = "prepare-agent";
-      command = [ "sh" "-c" ];
-      args = [ "test -r /etc/prepare/agent.conf" ];
-      mounts.config = [{
-        mountPath = "/etc/prepare/agent.conf";
-        subPath = "agent.conf";
-        readOnly = true;
-      }];
-    }];
+    init = [
+      {
+        name = "prepare-agent";
+        command = [
+          "sh"
+          "-c"
+        ];
+        args = [ "test -r /etc/prepare/agent.conf" ];
+        mounts.config = [
+          {
+            mountPath = "/etc/prepare/agent.conf";
+            subPath = "agent.conf";
+            readOnly = true;
+          }
+        ];
+      }
+    ];
   };
 
   tools.inspector = {

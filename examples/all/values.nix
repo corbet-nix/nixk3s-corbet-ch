@@ -27,12 +27,18 @@
       # target namespace is missing from its project's list fails Argo CD's spec
       # validation, so this is the one thing a consumer must get right, and the
       # module refuses to guess it.
-      management.destinationNamespaces = [ "argocd" "example-platform" ];
+      management.destinationNamespaces = [
+        "argocd"
+        "example-platform"
+      ];
       advanced.destinationNamespaces = [ "example-gpu" ];
       # Every namespace the apps below land in appears here, because that is the
       # interlock: an app whose namespace is missing from its project's list
       # fails eval in this repository instead of failing to sync in a cluster.
-      apps.destinationNamespaces = [ "example-apps" "example-worker" ];
+      apps.destinationNamespaces = [
+        "example-apps"
+        "example-worker"
+      ];
 
       # A fourth project, added purely to prove the model EXTENDS rather than
       # being replaced: attrsOf definitions merge attr-by-attr, so adding a
@@ -55,15 +61,23 @@
   # Both are set once, here, instead of in every app.
   nixk3s.appPlatform = {
     gpuResourceName = "example.com/gpu";
-    hostPathNodeSelector = { "kubernetes.io/hostname" = "example-node"; };
+    hostPathNodeSelector = {
+      "kubernetes.io/hostname" = "example-node";
+    };
 
     # The identity registry: role name -> what that role IS, numerically. An app
     # names a role; these numbers are the shape of somebody's /etc/passwd and
     # live here, once, exactly like the node selector above. Both roles are
     # invented for the check.
     identities = {
-      example-portal = { uid = 4242; gid = 4242; };
-      example-relay = { uid = 4343; gid = 4343; };
+      example-portal = {
+        uid = 4242;
+        gid = 4242;
+      };
+      example-relay = {
+        uid = 4343;
+        gid = 4343;
+      };
     };
   };
 
@@ -119,17 +133,34 @@
       ports.http.number = 8080;
       exposure = "public";
       replicas = 2;
-      probes.readiness = { port = "http"; path = "/healthz"; initialDelaySeconds = 10; };
-      probes.liveness = { port = "http"; path = "/healthz"; periodSeconds = 30; failureThreshold = 6; };
-      resources.requests = { cpu = "50m"; memory = "64Mi"; };
-      resources.limits = { memory = "256Mi"; };
+      probes.readiness = {
+        port = "http";
+        path = "/healthz";
+        initialDelaySeconds = 10;
+      };
+      probes.liveness = {
+        port = "http";
+        path = "/healthz";
+        periodSeconds = 30;
+        failureThreshold = 6;
+      };
+      resources.requests = {
+        cpu = "50m";
+        memory = "64Mi";
+      };
+      resources.limits = {
+        memory = "256Mi";
+      };
       # Two Secrets, consumed the two different ways. Neither the values nor
       # where they come from are the app's business — only the names.
       secrets.credentials.env = {
         EXAMPLE_DB_PASSWORD = "db-password";
         EXAMPLE_SESSION_KEY = "session-key";
       };
-      secrets.oidc = { secret = "example-web-oidc"; envFrom = true; };
+      secrets.oidc = {
+        secret = "example-web-oidc";
+        envFrom = true;
+      };
       # A container-local bind address: allowed on purpose. The address guard
       # rejects fleet addresses, not the fact that a server binds to any
       # interface inside its own container.
@@ -155,7 +186,10 @@
       scaling = "scale-to-zero";
       gpu = true;
       adopt = true;
-      state.config = { claim = "example-canvas-config"; mountPath = "/config"; };
+      state.config = {
+        claim = "example-canvas-config";
+        mountPath = "/config";
+      };
       # THE ESCAPE HATCH, used as intended: a whole object with no term in this
       # vocabulary, passed through verbatim. It warns, and the app's name shows
       # up in `appPlatform.rawEscapeHatchApps` so the count is visible.
@@ -186,12 +220,21 @@
       origin = "example-repo-two";
       image = "registry.example.com/example-org/example-worker:0.3.0@sha256:1111111111111111111111111111111111111111111111111111111111111111";
       command = [ "/bin/example-worker" ];
-      args = [ "--queue" "example" ];
+      args = [
+        "--queue"
+        "example"
+      ];
       # The path is a parameter, exactly like `namespace`: a real consumer
       # passes its own in from a private module. This one is a placeholder.
-      state.spool = { hostPath = "/example/spool/example-worker"; mountPath = "/var/spool/example"; };
+      state.spool = {
+        hostPath = "/example/spool/example-worker";
+        mountPath = "/var/spool/example";
+      };
       # A Secret consumed as files rather than environment.
-      secrets.credentials = { secret = "example-worker-credentials"; mountPath = "/run/credentials"; };
+      secrets.credentials = {
+        secret = "example-worker-credentials";
+        mountPath = "/run/credentials";
+      };
     };
 
     # ONE POD, FOUR CONTAINERS. The app's own process listens on a socket
@@ -213,7 +256,10 @@
       # REAL, and deliberately unpublished: the front talks to it over
       # loopback. Dropping it from `ports` would be a lie about the container;
       # publishing it would be an address the app never asked for.
-      ports.app = { number = 9000; publish = false; };
+      ports.app = {
+        number = 9000;
+        publish = false;
+      };
 
       identity = "example-portal";
       security = {
@@ -222,7 +268,10 @@
         allowPrivilegeEscalation = false;
         capabilitiesDrop = [ "ALL" ];
       };
-      resources.requests = { cpu = "50m"; memory = "128Mi"; };
+      resources.requests = {
+        cpu = "50m";
+        memory = "128Mi";
+      };
 
       # One curated directory, two views of it — and the one volume in this
       # render whose files the kubelet is allowed to take ownership of.
@@ -231,7 +280,11 @@
         ownership = "kubelet";
         mounts = [
           { mountPath = "/var/www/html"; }
-          { mountPath = "/var/www/config"; subPath = "config"; readOnly = true; }
+          {
+            mountPath = "/var/www/config";
+            subPath = "config";
+            readOnly = true;
+          }
         ];
       };
 
@@ -246,16 +299,21 @@
       state.cfg-secret = {
         secret = "example-portal-secrets";
         items."zzz-secrets.conf" = "zzz-secrets.conf";
-        mounts = [{
-          mountPath = "/etc/portal/conf.d/zzz-secrets.conf";
-          subPath = "zzz-secrets.conf";
-          readOnly = true;
-        }];
+        mounts = [
+          {
+            mountPath = "/etc/portal/conf.d/zzz-secrets.conf";
+            subPath = "zzz-secrets.conf";
+            readOnly = true;
+          }
+        ];
       };
 
       # A path the image insists on writing to and nobody keeps. It is not
       # durable, so it does not force `Recreate` on its own.
-      state.scratch = { emptyDir = true; mountPath = "/tmp/portal"; };
+      state.scratch = {
+        emptyDir = true;
+        mountPath = "/tmp/portal";
+      };
 
       # The default is the narrow one: these credentials reach the app's own
       # container and nothing else in the pod.
@@ -274,11 +332,34 @@
         # The port the Service publishes, on the container that actually holds
         # it — reached by NAME, which Kubernetes resolves pod-wide, so nothing
         # about the Service's selector changes.
-        ports.http = { number = 8080; servicePort = 80; };
-        mounts.html = [{ mountPath = "/var/www/html"; readOnly = true; }];
-        mounts.web-conf = [{ mountPath = "/etc/front/front.conf"; subPath = "front.conf"; readOnly = true; }];
-        probes.readiness = { port = "http"; path = "/healthz"; };
-        resources = { requests = { cpu = "10m"; memory = "32Mi"; }; limits.memory = "256Mi"; };
+        ports.http = {
+          number = 8080;
+          servicePort = 80;
+        };
+        mounts.html = [
+          {
+            mountPath = "/var/www/html";
+            readOnly = true;
+          }
+        ];
+        mounts.web-conf = [
+          {
+            mountPath = "/etc/front/front.conf";
+            subPath = "front.conf";
+            readOnly = true;
+          }
+        ];
+        probes.readiness = {
+          port = "http";
+          path = "/healthz";
+        };
+        resources = {
+          requests = {
+            cpu = "10m";
+            memory = "32Mi";
+          };
+          limits.memory = "256Mi";
+        };
         security.allowPrivilegeEscalation = false;
       };
 
@@ -286,22 +367,30 @@
         {
           name = "prepare-tree";
           image = "registry.example.com/example-org/example-portal:3.1.0@sha256:4444444444444444444444444444444444444444444444444444444444444444";
-          command = [ "sh" "-c" ];
+          command = [
+            "sh"
+            "-c"
+          ];
           args = [ "mkdir -p /var/www/html/data" ];
-          mounts.html = [{ mountPath = "/var/www/html"; }];
+          mounts.html = [ { mountPath = "/var/www/html"; } ];
         }
         {
           # A REFUSAL, not a wait: the app must not start and regenerate its
           # own crypto identity when the Secret has not arrived.
           name = "assert-secrets";
           image = "registry.example.com/example-org/example-portal:3.1.0@sha256:4444444444444444444444444444444444444444444444444444444444444444";
-          command = [ "sh" "-c" ];
+          command = [
+            "sh"
+            "-c"
+          ];
           args = [ "test -s /etc/portal/conf.d/zzz-secrets.conf" ];
-          mounts.cfg-secret = [{
-            mountPath = "/etc/portal/conf.d/zzz-secrets.conf";
-            subPath = "zzz-secrets.conf";
-            readOnly = true;
-          }];
+          mounts.cfg-secret = [
+            {
+              mountPath = "/etc/portal/conf.d/zzz-secrets.conf";
+              subPath = "zzz-secrets.conf";
+              readOnly = true;
+            }
+          ];
         }
       ];
     };
@@ -317,7 +406,10 @@
       namespace = "example-apps";
       origin = "example-repo-two";
       image = "registry.example.com/example-org/example-relay:0.9.1@sha256:6666666666666666666666666666666666666666666666666666666666666666";
-      ports.metrics = { number = 9100; publish = false; };
+      ports.metrics = {
+        number = 9100;
+        publish = false;
+      };
       singleWriter = true;
       probes.readiness.port = "metrics";
       # The other spelling of an identity: this image starts as root, chowns its
@@ -325,7 +417,10 @@
       # ENVIRONMENT and no `runAsUser` is rendered. Same registry entry either
       # way — the app never restates a uid in order to change spelling.
       identity = "example-relay";
-      identityEnv = { user = "EXAMPLE_UID"; group = "EXAMPLE_GID"; };
+      identityEnv = {
+        user = "EXAMPLE_UID";
+        group = "EXAMPLE_GID";
+      };
     };
   };
 }

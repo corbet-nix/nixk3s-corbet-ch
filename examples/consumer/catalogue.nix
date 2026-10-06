@@ -33,16 +33,25 @@
       state.data = {
         mounts = [
           { mountPath = "/var/lib/alpha"; }
-          { mountPath = "/etc/alpha"; subPath = "config"; }
+          {
+            mountPath = "/etc/alpha";
+            subPath = "config";
+          }
         ];
-        backings = [ "claim" "hostPath" ];
+        backings = [
+          "claim"
+          "hostPath"
+        ];
       };
 
       # A SECOND directory, in the other spelling, carrying the one fact only a catalogue can state
       # about a tree: that it GROWS. An archive, an upload tree, a media library -- something whose
       # whole purpose is to keep getting bigger, which is what makes a recursive chown on every pod
       # start the wrong idea rather than merely a slow one.
-      state.data-archive = { mountPath = "/var/lib/alpha/archive"; grows = true; };
+      state.data-archive = {
+        mountPath = "/var/lib/alpha/archive";
+        grows = true;
+      };
 
       env.ALPHA_MODE = "catalogued";
       args = [ "--serve" ];
@@ -50,7 +59,10 @@
       # WHICH VARIABLES carry credentials. Never which Secret, and never a value. Two of them, and
       # the second exists to be delivered from somewhere else: a catalogue cannot know that one of
       # these comes from a Secret another workload owns, so it says only that both are credentials.
-      credentials = [ "ALPHA_TOKEN" "ALPHA_SMTP_PASSWORD" ];
+      credentials = [
+        "ALPHA_TOKEN"
+        "ALPHA_SMTP_PASSWORD"
+      ];
 
       # The `probes` attrset spelling: one key per probe, the shape underneath.
       probes = {
@@ -88,7 +100,10 @@
 
       # WHAT ITS ENTRYPOINT NEEDS SAYING. Leaving it out starts this image with no subcommand,
       # which prints help and exits 0 -- a container that "ran".
-      command = [ "alpha" "serve" ];
+      command = [
+        "alpha"
+        "serve"
+      ];
 
       # ONE PROCESS MAY HAVE THIS OPEN. Not a scaling preference: a second copy corrupts the
       # store rather than sharing the load.
@@ -102,9 +117,21 @@
         {
           name = "seed-config";
           image = null;
-          command = [ "sh" "-c" "test -f /etc/alpha/alpha.yaml || alpha init" ];
-          mounts.data = [ { mountPath = "/etc/alpha"; subPath = "config"; } ];
-          hardening = { capabilities = "none"; privilegeEscalation = "never"; };
+          command = [
+            "sh"
+            "-c"
+            "test -f /etc/alpha/alpha.yaml || alpha init"
+          ];
+          mounts.data = [
+            {
+              mountPath = "/etc/alpha";
+              subPath = "config";
+            }
+          ];
+          hardening = {
+            capabilities = "none";
+            privilegeEscalation = "never";
+          };
         }
       ];
 
@@ -114,11 +141,27 @@
         image = "registry.example.com/example-org/front";
         # NOT `http`: a container port name must be unique across the whole POD, or a targetPort
         # by name reaches whichever container the attribute sort put last.
-        ports.web = { number = 8081; publish = true; servicePort = 80; };
+        ports.web = {
+          number = 8081;
+          publish = true;
+          servicePort = 80;
+        };
         primaryPort = "web";
-        mounts.data = [ { mountPath = "/srv"; readOnly = true; } ];
-        hardening = { capabilities = "none"; privilegeEscalation = "never"; };
-        readiness = { path = "/healthz"; periodSeconds = 10; failureThreshold = 3; };
+        mounts.data = [
+          {
+            mountPath = "/srv";
+            readOnly = true;
+          }
+        ];
+        hardening = {
+          capabilities = "none";
+          privilegeEscalation = "never";
+        };
+        readiness = {
+          path = "/healthz";
+          periodSeconds = 10;
+          failureThreshold = 3;
+        };
       };
 
       hardening = {
@@ -134,13 +177,19 @@
 
       # The attrset spelling, carrying a field the integer form cannot express. It reaches the
       # rendered Service untouched, which is the point: normalising must not mean flattening.
-      ports.api = { number = 9000; protocol = "TCP"; };
+      ports.api = {
+        number = 9000;
+        protocol = "TCP";
+      };
       primaryPort = "api";
 
       # The attrset spelling of a directory, with the half only a catalogue may state. THIS
       # SOFTWARE ONLY EVER READS IT -- that is knowledge, so it wins over a declaration that says
       # otherwise, and the render check reads it back off the volumeMount.
-      state.reference = { mountPath = "/srv/reference"; readOnly = true; };
+      state.reference = {
+        mountPath = "/srv/reference";
+        readOnly = true;
+      };
 
       # Per-kind probe fields rather than a `probes` attrset. Same fact, other spelling.
       readiness = {
@@ -221,8 +270,12 @@
       # `archive` sorts before `data`, and lives inside it. Rendered in that order the archive is
       # written first and `data` is laid on top of it.
       state = {
-        archive = { mountPath = "/var/lib/gamma/archive"; };
-        data = { mountPath = "/var/lib/gamma"; };
+        archive = {
+          mountPath = "/var/lib/gamma/archive";
+        };
+        data = {
+          mountPath = "/var/lib/gamma";
+        };
       };
     };
   };
