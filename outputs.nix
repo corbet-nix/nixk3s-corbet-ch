@@ -91,8 +91,9 @@ in
     mkConsumerModule = import ./lib/consumer.nix { inherit lib; };
   };
 
-  # Two checks, because this repository has two kinds of module and neither
-  # was evaluated by anything before now.
+  # Checks of two kinds, because this repository has two kinds of module (nixidy modules,
+  # rendered to real manifests, and the NixOS host module, composed into a system) and
+  # neither was evaluated by anything before now. The attribute names below are the list.
   checks = forAllSystems (
     system:
     let

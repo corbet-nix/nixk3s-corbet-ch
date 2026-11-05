@@ -88,9 +88,10 @@
         2026-07-22 the production cluster's k3s server config comes from
         <code>k3s-host</code>, and its entire Argo CD project layer is
         rendered by <code>tenancy</code> (zero-drift in-place adoption,
-        semantically verified). <code>apps</code> is newer: its vocabulary
-        comes from that cluster's app layer, but it has not yet replaced
-        it.</p>
+        semantically verified). <code>apps</code> is newer: the same cluster
+        now declares its workloads through it, with a measured tail of whole
+        objects still carried through the visible <code>raw</code> escape
+        hatch.</p>
       </div>
       <div class="step">
         <div class="step-num">!</div>
@@ -109,7 +110,7 @@
     <div class="feature-grid">
       <div class="feature">
         <h3>The host is a flake</h3>
-        <p>k3s server config, node labels, storage paths &mdash; all NixOS
+        <p>k3s server config, node labels, airgap images &mdash; all NixOS
         options, all reproducible. No manual host setup, no configuration
         drift between rebuilds.</p>
       </div>
@@ -141,10 +142,12 @@
     <div class="table-scroll">
       <table>
         <tbody>
-          <tr><td><code>k3s-host</code></td><td>The NixOS side: k3s server with sane bare-metal defaults, declarative node labels, airgap image import, storage-path conventions. Landed.</td></tr>
+          <tr><td><code>k3s-host</code></td><td>The NixOS side: k3s server with sane bare-metal defaults, declarative node labels, airgap image import, disabled bundled components, extra server flags. Landed.</td></tr>
           <tr><td><code>SPINE.md</code></td><td>The nixidy environment pattern plus Argo CD bootstrap: render &rarr; commit &rarr; sync, with the rendered tree excluded from the render trigger so it never loops. Landed as a doc.</td></tr>
           <tr><td><code>tenancy</code></td><td>The AppProject model and its allowed-destination conventions. Landed.</td></tr>
           <tr><td><code>apps</code></td><td>The app grammar: an app declares what it NEEDS &mdash; image, ports, an exposure class, whether it scales to zero, which existing claims or node paths hold its state, which existing Secrets it consumes &mdash; and the module renders the Application, an optional Namespace, a Deployment and a Service. Options are parameters: it names objects and classes and takes every fleet fact from its consumer, so a declaration written against it is safe to publish. Landed.</td></tr>
+          <tr><td><code>addressing</code></td><td>The band model: a repository binds a band, its apps take slots inside it, and a slot outside it fails eval. Landed.</td></tr>
+          <tr><td><code>cockpit</code></td><td>The platform's own faces: a catalogue of the surfaces you open to see whether the platform is working, translated into the app grammar. Kept out of the default import on purpose. Landed.</td></tr>
         </tbody>
       </table>
     </div>

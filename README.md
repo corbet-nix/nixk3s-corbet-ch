@@ -15,7 +15,7 @@ config, cluster bootstrap, workload manifests, image delivery, tenancy — is a
 pile of decisions everyone makes alone. `nixk3s` packages one coherent,
 production-lived answer:
 
-- **The host is a flake.** k3s server config, node labels, storage paths —
+- **The host is a flake.** k3s server config, node labels, airgap images —
   all NixOS options, all reproducible.
 - **Workloads are Nix too.** nixidy renders typed Nix modules to a plain
   manifest tree; Argo CD (prune + selfHeal) reconciles the cluster to git.
@@ -101,8 +101,8 @@ seconds: `nix flake check` renders `tenancy`, `apps`, `addressing` and `cockpit`
 through real nixidy and composes `k3s-host` into a NixOS system, from the
 placeholder configs in [examples/](examples). All are proven in the failing direction too —
 a bad `role` value and an undefined tenancy option each fail the corresponding
-check, the app grammar's twenty guards each get a declaration that violates them
-and must be refused, against a control declaration that must render, and the
+check, every guard of the app grammar gets a declaration that violates it
+and must be refused, against control declarations that must render, and the
 band model is checked the same way plus one step further: the *text* of its
 refusal is asserted, because a guard that fires without naming the app, the
 number and both bands is only half a guard.
