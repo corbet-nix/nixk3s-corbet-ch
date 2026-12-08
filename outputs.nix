@@ -54,6 +54,10 @@ in
     # you open to see whether the thing running your apps is working.
     # It imports the grammar; the grammar cannot see it.
     cockpit = ./modules/cockpit;
+    # Recipes folded in from the former nixapps repository (archived; source commit
+    # bba17673e4c5a6552c0522135f3a30834feac7a6). Not part of `default`: taking a recipe is a
+    # deliberate line. Option path unchanged (`nixapps.apps.naming`).
+    recipes.naming = ./modules/recipes/naming;
     # THE GRAMMAR AND ITS INTERLOCKS, and deliberately NOT the cockpit. The
     # three below are independent — each works alone — but importing them
     # together is what makes the interlocks checkable (a destination missing
