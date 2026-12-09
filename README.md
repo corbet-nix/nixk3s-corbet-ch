@@ -622,14 +622,10 @@ The host check evaluates the configuration; it does not boot a machine. The
 example host configuration uses a `tmpfs` root and exists only to type-check
 the module.
 
-## Design direction
+## Roadmap
 
-Design decisions for the system this repository is part of. Items under "Planned" are not built yet.
-
-Planned:
-
-- Delivery uses Flux, event-driven, with caching for slow uplinks.
-- Policy rules are defined once and enforced in CI and at admission.
+- Support for Flux as the reconciler, event-driven and with caching for slow uplinks.
+- Support for policy rules defined once in Nix and enforced both in CI and as admission policy.
 
 ## Licence
 
