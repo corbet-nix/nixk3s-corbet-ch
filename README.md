@@ -1,151 +1,626 @@
 # nixk3s
 
-**Bare-metal k3s on NixOS with a fully declarative GitOps spine: nixidy
-renders, Argo CD reconciles, the host is a flake.**
+`nixk3s` is the cluster-orchestration repository of an interoperating set of
+`nix*` repositories. It provides a NixOS module for a bare-metal k3s host,
+nixidy modules that render Argo CD projects, workloads and platform surfaces as
+plain manifests, a band-based addressing guard, and a library that translates a
+software catalogue into the app grammar. Workloads are declared in Nix,
+rendered by [nixidy](https://github.com/arnarg/nixidy), committed as YAML, and
+reconciled by Argo CD.
 
-The cluster foundation of an interoperating project set: one NixOS host (or a
-few) running k3s, with every workload defined in Nix, rendered to plain
-manifests by [nixidy](https://github.com/arnarg/nixidy), and synced by Argo CD
-with prune + self-heal. No hand-applied YAML, no helm-on-the-CLI, no drift.
+The repository owns mechanism rather than a general application catalogue.
+Apart from the cockpit catalogue (the platform's own faces) and the
+folded-in naming recipe, it ships no application modules. Single-host
+containers and full virtual machines belong to sibling repositories.
 
-## The pitch
+## Flake outputs
 
-Running k3s on NixOS is easy. Running it *declaratively end-to-end* — host
-config, cluster bootstrap, workload manifests, image delivery, tenancy — is a
-pile of decisions everyone makes alone. `nixk3s` packages one coherent,
-production-lived answer:
+The flake is evaluated on every system for its modules; only `checks` and
+`formatter` are system-scoped, and only for `x86_64-linux`.
 
-- **The host is a flake.** k3s server config, node labels, airgap images —
-  all NixOS options, all reproducible.
-- **Workloads are Nix too.** nixidy renders typed Nix modules to a plain
-  manifest tree; Argo CD (prune + selfHeal) reconciles the cluster to git.
-  The rendered tree is a build artifact you can read, diff, and audit.
-- **Airgapped images.** Custom images are imported declaratively on the host
-  (`services.k3s.images`) — no registry required for cluster-internal pieces.
-- **Tenancy by AppProject.** A small, opinionated project model separating
-  the things that *manage* the cluster from the things that *run on* it.
+| Output | Name | What it is |
+|---|---|---|
+| `nixosModules` | `k3s-host` | The NixOS host module (`nixk3s.host`). |
+| `nixosModules` | `default` | Alias for `nixosModules.k3s-host`. |
+| `nixidyModules` | `apps` | The app grammar (`nixk3s.apps`, `nixk3s.appPlatform`). |
+| `nixidyModules` | `tenancy` | The Argo CD AppProject tenancy model (`nixk3s.tenancy`). |
+| `nixidyModules` | `addressing` | The band model (`nixk3s.addressing`). |
+| `nixidyModules` | `cockpit` | The platform-surface catalogue (`nixk3s.cockpit`); imports `apps`. |
+| `nixidyModules` | `recipes.naming` | The naming application recipe (`nixapps.apps.naming`). |
+| `nixidyModules` | `default` | Imports `apps`, `tenancy` and `addressing` together. It does **not** import `cockpit` or `recipes.naming`. |
+| `lib` | `mkConsumerModule` | The catalogue-to-grammar translator function. |
+| `checks.x86_64-linux` | see below | Rendering, refusal and NixOS-composition checks. |
+| `formatter.x86_64-linux` | — | `nixfmt-rfc-style`. |
 
-## What ships
+The flake inputs are `nixpkgs` and `nixidy`; the modules themselves take
+`pkgs` and `lib` from the consuming evaluation.
 
-- **`k3s-host`** (`nixosModules.k3s-host`, landed) — the NixOS side: k3s
-  server with sane bare-metal defaults, declarative node labels, airgap image
-  import.
-- **`tenancy`** (`nixidyModules.tenancy`, landed) — the AppProject tenancy
-  model and its allowed-destination conventions.
-- **`apps`** ([`nixidyModules.apps`](modules/apps), landed) — the app grammar:
-  an app declares what it NEEDS (an image, ports, an exposure class, whether it
-  scales to zero, which existing claims or node paths hold its state, which
-  existing Secrets it consumes) and this renders the Application, an optional
-  Namespace, a Deployment and a Service. Options are parameters: the vocabulary
-  names objects and classes and takes every fleet fact from its consumer, which
-  is what lets it be public while the clusters it renders for stay private.
-  Two visible ways out for what it has no term for — a typed merge onto the
-  objects it renders, and a countable `raw` escape hatch.
-- **`lib.mkConsumerModule`** ([consumer factory](docs/CONSUMER.md), landed) — the catalogue side of
-  that grammar. The small form translates one catalogue; the general form composes several roots
-  and dispatches each selected entry to a typed app, opaque manifests, or a non-rendered reference.
-  Entry-derived defaults stay overridable, while root-specific absences such as an execution
-  runner having no exposure or slot are structural unknown-option errors.
-- **`addressing`** ([`nixidyModules.addressing`](modules/addressing), landed) —
-  the band model: a declaring repository binds one *band* (a contiguous run of
-  slots), every app it declares takes its *slot* inside that band, and a slot
-  outside it fails eval. A slot is not an address — it is the identity the
-  layers underneath map into however many address spaces a fleet keeps, which
-  is why this is a **guard, not an allocator**: nothing here assigns a slot or
-  moves one, because moving one moves every plane it feeds at the same instant.
-  It refuses (naming the app, the number and both bands) and it reports the next
-  free slot; the human decides. Bands are finite, so a band that fills up says
-  so at eval instead of becoming a collision. Every band, base and binding is a
-  value the consumer supplies — the mechanism is public, the layout is not.
-- **`cockpit`** ([`nixidyModules.cockpit`](modules/cockpit), landed) — the
-  platform's own faces: the surfaces you open to find out whether the cluster
-  that runs your apps is working, catalogued and translated into the grammar
-  above. It is the one catalogue of particular software in a repository that is
-  otherwise pure mechanism, and it does not contradict that — nothing in it is
-  an app you *have*. **A face belongs only if it would still be worth running on
-  a cluster with no apps in it**: delete every workload and the catalogue is
-  unchanged and still has a job, while a catalogue of "apps you run" is empty
-  there. The dependency runs one way (the cockpit imports the grammar; the
-  grammar cannot see the cockpit) and it is deliberately **not** part of
-  `nixidyModules.default`, because importing everything must not hand anyone an
-  opinion about which dashboards exist.
-- **[docs/SPINE.md](docs/SPINE.md)** (landed) — the GitOps spine pattern:
-  nixidy render → commit → Argo CD sync, with the rendered tree excluded from
-  the render trigger (no loops).
+## Modules and options
 
-## Boundary
+### `nixk3s.host` — `nixosModules.k3s-host`
 
-nixk3s owns cluster orchestration: the k3s host, the nixidy app grammar, tenancy,
-the addressing guard, and the GitOps spine — and nothing about app kinds.
-Single-host containers live in nixpods, nixdocker, and nixlxc; full VMs live in
-nixvm. Those substrates are peers, not layers below k3s.
+Runs k3s on a NixOS node and renders the module's settings into
+`services.k3s`.
 
-## Status
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.host.enable` | bool | `false` | Enable the declarative k3s host. |
+| `nixk3s.host.role` | enum `"server"`, `"agent"` | `"server"` | Run the control plane or join as a worker. |
+| `nixk3s.host.nodeLabels` | attrsOf str | `{ }` | Node labels, rendered as `--node-label=<key>=<value>`. |
+| `nixk3s.host.airgapImages` | listOf package | `[ ]` | Image tarballs assigned to `services.k3s.images`. |
+| `nixk3s.host.disableComponents` | listOf str | `[ "traefik" "servicelb" "local-storage" ]` | k3s components to disable; rendered only when `role = "server"`. |
+| `nixk3s.host.extraFlags` | listOf str | `[ ]` | Raw flags appended to `services.k3s.extraFlags`. |
 
-**Pre-alpha, fully dogfooded.** The spine is real: it runs a production
-single-node cluster (15+ Argo applications, GPU workloads, the whole works)
-and has survived node rebuilds and a bare-metal migration — and since
-2026-07-22 that cluster runs the host and tenancy modules from this repo: its
-k3s server config comes from `k3s-host`, and its entire Argo CD project layer
-(11 AppProjects + 5 protected namespace anchors) is rendered by `tenancy`,
-adopted in-place with a semantically-verified zero-drift cutover (the
-module + consumer values reproduced the live objects field-exactly). The same
-cluster now declares 40 workloads through `apps`; eight exercise its ordered
-init-container vocabulary, and 16 still carry at least one whole object through
-the visible `raw` escape hatch. `addressing` guards every one of those app slots
-against the declaring repository's bound band. The remaining raw objects are a
-measured migration tail, not a second application model.
+`nodeLabels` are applied by k3s only at first node registration; the option
+does not change a live node object after registration.
 
-The repository can also demonstrate that its modules evaluate, on its own, in
-seconds: `nix flake check` renders `tenancy`, `apps`, `addressing` and `cockpit`
-through real nixidy and composes `k3s-host` into a NixOS system, from the
-placeholder configs in [examples/](examples). All are proven in the failing direction too —
-a bad `role` value and an undefined tenancy option each fail the corresponding
-check, every guard of the app grammar gets a declaration that violates it
-and must be refused, against control declarations that must render, and the
-band model is checked the same way plus one step further: the *text* of its
-refusal is asserted, because a guard that fires without naming the app, the
-number and both bands is only half a guard.
+### `nixk3s.tenancy` — `nixidyModules.tenancy`
 
-`cockpit` is checked the same way in both directions, and its render check reads
-the split back off the bytes: the port, the page each probe GETs and the
-container-internal paths arrive from the catalogue with the declaration never
-stating one, while the numbers those probes are budgeted with arrive from the
-declaration with the catalogue carrying none — a threshold is a stopwatch held
-against one cluster's disks, and one measured on somebody else's hardware is a
-restart loop on yours. The database lands inside the directory the declaration
-backs, the identity the image drops to arrives as two numbers while the pod
-carries no security context of its own, the probe the catalogue *refuses* is
-absent from the manifest and cannot be budgeted into it, and the value that must
-survive every restart unchanged is a reference and never a literal. The env that renders it composes the cockpit *alone* — the
-grammar comes with it — while the env that renders the grammar composes it
-without the cockpit, which is what keeps "you can take the grammar without the
-catalogue" a checked claim rather than a promise.
+Renders every AppProject, and any anchored Namespace, in one nixidy
+Application at a low sync-wave.
 
-`apps` goes one step further than evaluating: `checks/apps-render.nix` parses
-the manifests the grammar actually produced and asserts them field by field,
-because a module that type-checks can still render a Deployment whose selector
-misses its own pods — not an eval error, just an outage. The same check renders
-an example private overlay on top of the grammar and asserts that a consumer's
-own fields (a pinned address, an identity, a pod-spec knob the vocabulary has no
-term for) land on the objects without displacing what the grammar rendered.
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.tenancy.enable` | bool | `false` | Enable the tenancy model. |
+| `nixk3s.tenancy.argoNamespace` | str | `"argocd"` | Namespace holding Argo CD and the AppProject CRs. |
+| `nixk3s.tenancy.destinationServer` | str | `"https://kubernetes.default.svc"` | Cluster API endpoint in every generated destination. |
+| `nixk3s.tenancy.appName` | str | `"projects"` | Name of the Application that carries the rendered projects and namespaces. |
+| `nixk3s.tenancy.syncWave` | str | `"-2"` | Sync-wave annotation on that Application. |
+| `nixk3s.tenancy.projects` | attrsOf submodule | `{ }` | The projects, keyed by name. |
+| `nixk3s.tenancy.projects.<name>.description` | str | required | Human-readable purpose of the project. |
+| `nixk3s.tenancy.projects.<name>.destinationNamespaces` | listOf str | `[ ]` | Namespaces this project's Applications may deploy into. |
+| `nixk3s.tenancy.projects.<name>.sourceRepos` | listOf str | `[ "*" ]` | Git repositories this project's Applications may source from. |
+| `nixk3s.tenancy.projects.<name>.clusterResourceWhitelist` | listOf submodule | `[ { group = "*"; kind = "*"; } ]` | Cluster-scoped kinds the project may manage. |
+| `nixk3s.tenancy.projects.<name>.namespaceResourceWhitelist` | listOf submodule | `[ { group = "*"; kind = "*"; } ]` | Namespaced kinds the project may manage. |
+| `nixk3s.tenancy.projects.<name>.namespaces` | attrsOf submodule | `{ }` | Namespaces this project anchors as real Namespace objects. |
+| `...clusterResourceWhitelist.*.group` | str | required | API group to allow (`"*"` for all). |
+| `...clusterResourceWhitelist.*.kind` | str | required | Kind to allow (`"*"` for all). |
+| `...namespaceResourceWhitelist.*.group` | str | required | API group to allow. |
+| `...namespaceResourceWhitelist.*.kind` | str | required | Kind to allow. |
+| `...namespaces.<name>.protected` | bool | `true` | Stamp `argocd.argoproj.io/sync-options: Prune=false`. |
+| `...namespaces.<name>.labels` | attrsOf str | `{ }` | Extra labels on the Namespace. |
+| `...namespaces.<name>.annotations` | attrsOf str | `{ }` | Extra annotations; these win over the automatic ones. |
+| `...namespaces.<name>.syncWave` | nullOr str | `null` | Optional intra-Application sync-wave for the Namespace. |
 
-Until this landed, `nixidy` was not a flake input here and there was no `checks`
-output at all, so nothing in CI evaluated either module. That never made the
-dogfooding above less true; it just meant the repository could not show its work.
+When the module is enabled it adds three config-side projects (`management`,
+`advanced`, `apps`) with `mkDefault` descriptions; consumer definitions extend
+them attribute by attribute. Namespace names must be unique across all
+projects.
 
-Note the narrowness: the host check evaluates the configuration, it does not boot
-a machine. The example config mounts `tmpfs` on `/` and could never boot anything,
-which is deliberate — it exists to type-check a module, not to describe hardware.
+### `nixk3s.appPlatform` — `nixidyModules.apps`
 
-## Related projects
+Fleet-side values the app grammar reads.
 
-- [nixgpu](https://github.com/corbet-nix/nixgpu-corbet-ch) — priority-based
-  single-GPU sharing built on this spine.
-- [nixllm](https://github.com/corbet-nix/nixllm-corbet-ch) — the shared
-  LLM serving lane running on that substrate.
-- [nixapps](https://github.com/corbet-nix/nixapps-corbet-ch) — curated
-  nixidy app modules that deploy onto it.
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.appPlatform.defaultProject` | str | `"apps"` | AppProject used when an app does not name one. |
+| `nixk3s.appPlatform.labelPrefix` | str | `"nixk3s.dev"` | Prefix for the grammar's own labels (`exposure`, `scaling`, `wake`, `gpu`, `node-pinned`, `runs-as-root`). |
+| `nixk3s.appPlatform.gpuResourceName` | nullOr str | `null` | Extended resource the cluster advertises for its GPU; required when an app sets `gpu = true`. |
+| `nixk3s.appPlatform.hostPathNodeSelector` | attrsOf str | `{ }` | Node selector stamped on apps with node-path state. |
+| `nixk3s.appPlatform.identities` | attrsOf submodule | `{ }` | Identity registry: role name to numeric uid/gid. |
+| `nixk3s.appPlatform.identities.<name>.uid` | ints.unsigned | required | Numeric user id for the role. |
+| `nixk3s.appPlatform.identities.<name>.gid` | ints.unsigned | required | Numeric group id for the role. |
+| `nixk3s.appPlatform.identities.<name>.fsGroup` | ints.unsigned | the role's `gid` | fsGroup rendered only when a volume asks for it. |
+| `nixk3s.appPlatform.rawEscapeHatchApps` | listOf str (read-only) | enabled apps with a non-empty `raw` | Countable list of apps using the `raw` escape hatch. |
+| `nixk3s.appPlatform.multiContainerApps` | listOf str (read-only) | enabled apps with companions or init containers | Countable list of multi-container apps. |
+
+### `nixk3s.apps` — `nixidyModules.apps`
+
+Each attribute is one app. The grammar renders an Argo CD Application, an
+optional Namespace, a Deployment and, when any container publishes a port, a
+Service.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.apps.<name>.enable` | bool | `true` | Render the app; set false to park the declaration. |
+| `nixk3s.apps.<name>.name` | str | the attribute name | Name of the app and its objects. |
+| `nixk3s.apps.<name>.namespace` | str | the attribute name | Namespace the app lands in. |
+| `nixk3s.apps.<name>.createNamespace` | bool | `false` | Create the namespace, always stamped `Prune=false`. |
+| `nixk3s.apps.<name>.project` | str | `nixk3s.appPlatform.defaultProject` | AppProject the Application belongs to. |
+| `nixk3s.apps.<name>.image` | str | required | Image for the app's own container. |
+| `nixk3s.apps.<name>.command` | listOf str | `[ ]` | Entrypoint override. |
+| `nixk3s.apps.<name>.args` | listOf str | `[ ]` | Entrypoint arguments. |
+| `nixk3s.apps.<name>.env` | attrsOf str | `{ }` | Plain environment variables; scanned for IP literals. |
+| `nixk3s.apps.<name>.ports` | attrsOf port | `{ }` | Named ports the app's own container listens on. |
+| `nixk3s.apps.<name>.companions` | attrsOf companion | `{ }` | Additional long-lived containers in the same pod. |
+| `nixk3s.apps.<name>.init` | listOf initContainer | `[ ]` | Ordered containers that run to completion before the app's containers. |
+| `nixk3s.apps.<name>.exposure` | enum `"internal"`, `"nb"`, `"public"` | `"internal"` | Reachability class, recorded as a label. |
+| `nixk3s.apps.<name>.scaling` | enum `"always"`, `"scale-to-zero"` | `"always"` | Whether the app owns a replica count or idles to zero. |
+| `nixk3s.apps.<name>.wake` | nullOr enum `"keda"`, `"sablier"` | `null` | Wake front for a scale-to-zero app; null picks by `gpu`. |
+| `nixk3s.apps.<name>.gpu` | bool | `false` | Request one GPU device on the app's own container. |
+| `nixk3s.apps.<name>.replicas` | ints.positive | `1` | Replica count while running; only valid with `scaling = "always"`. |
+| `nixk3s.apps.<name>.singleWriter` | bool | `false` | Force `Recreate` even without durable state. |
+| `nixk3s.apps.<name>.identity` | nullOr str | `null` | Identity role the pod runs as; `"root"` is reserved. |
+| `nixk3s.apps.<name>.identityEnv.user` | nullOr str | `null` | Environment variable name carrying the user id. |
+| `nixk3s.apps.<name>.identityEnv.group` | nullOr str | `null` | Environment variable name carrying the group id. |
+| `nixk3s.apps.<name>.security.allowPrivilegeEscalation` | nullOr bool | `null` | Container field; only `false` is accepted. |
+| `nixk3s.apps.<name>.security.readOnlyRootFilesystem` | nullOr bool | `null` | Container read-only root filesystem. |
+| `nixk3s.apps.<name>.security.capabilitiesDrop` | listOf str | `[ ]` | Capabilities to drop. |
+| `nixk3s.apps.<name>.security.runAsNonRoot` | nullOr bool | `null` | Pod-level refusal to run as uid 0. |
+| `nixk3s.apps.<name>.security.seccomp` | nullOr enum `"RuntimeDefault"`, `"Unconfined"` | `null` | Pod-level seccomp profile. |
+| `nixk3s.apps.<name>.resources.requests` | attrsOf str | `{ }` | Scheduler requests for the app's container. |
+| `nixk3s.apps.<name>.resources.limits` | attrsOf str | `{ }` | Ceilings for the app's container. |
+| `nixk3s.apps.<name>.probes.readiness` | nullOr probe | `null` | Readiness probe for the app's container. |
+| `nixk3s.apps.<name>.probes.liveness` | nullOr probe | `null` | Liveness probe for the app's container. |
+| `nixk3s.apps.<name>.probes.startup` | nullOr probe | `null` | Startup probe for the app's container. |
+| `nixk3s.apps.<name>.state` | attrsOf stateEntry | `{ }` | Volumes the app needs, keyed by volume name. |
+| `nixk3s.apps.<name>.secrets` | attrsOf secretEntry | `{ }` | Existing Secrets the app consumes. |
+| `nixk3s.apps.<name>.rendersService` | bool (read-only) | whether any container publishes a port | The single authority on whether the app has an in-cluster address. |
+| `nixk3s.apps.<name>.adopt` | bool | `false` | Render with server-side apply and diff for taking over existing objects. |
+| `nixk3s.apps.<name>.raw` | listOf str | `[ ]` | Whole YAML objects passed through untyped; every use warns. |
+| `nixk3s.apps.<name>.origin` | nullOr str | `null` | Declaring module set, when `addressing` is composed. |
+| `nixk3s.apps.<name>.slot` | nullOr ints.unsigned | `null` | Position inside the origin's band, when `addressing` is composed. |
+
+#### Port entries — `nixk3s.apps.<name>.ports.<port>`
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `number` | port | required | Container-side port number. |
+| `protocol` | enum `"TCP"`, `"UDP"`, `"SCTP"` | `"TCP"` | IP protocol. |
+| `servicePort` | nullOr port | `null` | Service-side port when it differs from `number`. |
+| `publish` | bool | `true` | Whether the Service publishes this port. |
+
+#### Probe entries — `...probes.<kind>` and companion/init probe fields
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `port` | str | required | Name of a port the same container declares. |
+| `path` | nullOr str | `null` | HTTP path to GET; null probes TCP. |
+| `initialDelaySeconds` | ints.unsigned | `0` | Delay before the first probe. |
+| `periodSeconds` | ints.positive | `10` | Interval between probes. |
+| `failureThreshold` | ints.positive | `3` | Consecutive failures before the verdict is acted on. |
+| `timeoutSeconds` | ints.positive | `1` | Maximum duration of one probe. |
+
+#### Mount entries — `...mountPath`/`mounts` and container `mounts`
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `mountPath` | str | required | Absolute path inside the container. |
+| `subPath` | nullOr str | `null` | Relative path within the volume. |
+| `readOnly` | bool | `false` | Mount read-only; ORed with the volume's own `readOnly`. |
+
+#### Companion containers — `nixk3s.apps.<name>.companions.<name>`
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `image` | str | required | Image for this companion. |
+| `command` | listOf str | `[ ]` | Entrypoint override. |
+| `args` | listOf str | `[ ]` | Entrypoint arguments. |
+| `env` | attrsOf str | `{ }` | Plain environment; scanned for IP literals. |
+| `ports` | attrsOf port | `{ }` | Named ports this container listens on. |
+| `mounts` | attrsOf (listOf mount) | `{ }` | This container's mounts, keyed by volume name. |
+| `resources.requests` | attrsOf str | `{ }` | Scheduler requests. |
+| `resources.limits` | attrsOf str | `{ }` | Ceilings. |
+| `probes.readiness` | nullOr probe | `null` | Readiness probe. |
+| `probes.liveness` | nullOr probe | `null` | Liveness probe. |
+| `probes.startup` | nullOr probe | `null` | Startup probe. |
+| `security.allowPrivilegeEscalation` | nullOr bool | `null` | Container field; only `false` is accepted. |
+| `security.readOnlyRootFilesystem` | nullOr bool | `null` | Read-only root filesystem. |
+| `security.capabilitiesDrop` | listOf str | `[ ]` | Capabilities to drop. |
+
+#### Init containers — `nixk3s.apps.<name>.init[]`
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `name` | str | required | Container name, unique across the pod. |
+| `image` | str | required | Image for this init container. |
+| `command` | listOf str | `[ ]` | Entrypoint override. |
+| `args` | listOf str | `[ ]` | Entrypoint arguments. |
+| `env` | attrsOf str | `{ }` | Plain environment; scanned for IP literals. |
+| `mounts` | attrsOf (listOf mount) | `{ }` | This container's mounts, keyed by volume name. |
+| `resources.requests` | attrsOf str | `{ }` | Scheduler requests. |
+| `resources.limits` | attrsOf str | `{ }` | Ceilings. |
+| `security.allowPrivilegeEscalation` | nullOr bool | `null` | Container field; only `false` is accepted. |
+| `security.readOnlyRootFilesystem` | nullOr bool | `null` | Read-only root filesystem. |
+| `security.capabilitiesDrop` | listOf str | `[ ]` | Capabilities to drop. |
+
+Init containers declare no ports and no probes.
+
+#### State entries — `nixk3s.apps.<name>.state.<volume>`
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `claim` | nullOr str | `null` | Name of an existing PersistentVolumeClaim. |
+| `hostPath` | nullOr str | `null` | Path on the node; pins the pod to that node. |
+| `hostPathType` | enum `"Directory"`, `"DirectoryOrCreate"`, `"File"`, `"FileOrCreate"`, `"Socket"`, `"CharDevice"`, `"BlockDevice"` | `"Directory"` | `hostPath.type`, valid only with a `hostPath` backing. |
+| `configMap` | nullOr str | `null` | Name of an existing ConfigMap. |
+| `secret` | nullOr str | `null` | Name of an existing Secret, mounted as a volume. |
+| `emptyDir` | bool | `false` | Writable scratch directory discarded with the pod. |
+| `items` | attrsOf str | `{ }` | Key-to-relative-filename projection for a ConfigMap or Secret backing. |
+| `ownership` | enum `"site-curated"`, `"kubelet"` | `"site-curated"` | Whether the kubelet applies the identity's `fsGroup`. |
+| `mountPath` | nullOr str | `null` | Single mount path inside the app's own container. |
+| `mounts` | listOf mount | `[ ]` | Several mounts from this one volume. |
+| `readOnly` | bool | `false` | Mount read-only; ORed with each mount's own `readOnly`. |
+
+Exactly one of the five backings (`claim`, `hostPath`, `emptyDir`,
+`configMap`, `secret`) must be chosen per entry. Durable backings are `claim`
+and `hostPath`.
+
+#### Secret entries — `nixk3s.apps.<name>.secrets.<name>`
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `secret` | str | the attribute name | Name of the existing Secret. |
+| `envFrom` | bool | `false` | Inject every key as an environment variable. |
+| `env` | attrsOf str | `{ }` | Variables sourced from named keys, as `VAR = "key"`. |
+| `mountPath` | nullOr str | `null` | Mount the whole Secret as a directory in the app's own container. |
+| `containers` | nullOr (listOf str) | `null` | Containers that receive `envFrom`/`env`; null means the app's own. |
+| `optional` | bool | `false` | Allow the pod to start when the Secret is missing. |
+
+### `nixk3s.addressing` — `nixidyModules.addressing`
+
+The band model: an origin binds a band, apps take slots inside it, and a slot
+outside the band fails eval. The module governs numbers; it renders nothing
+from them.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.addressing.enable` | bool | `false` | Enable the band model. |
+| `nixk3s.addressing.bands` | attrsOf submodule | `{ }` | Bands, keyed by name. |
+| `nixk3s.addressing.bands.<name>.base` | ints.unsigned | required | First slot in the band. |
+| `nixk3s.addressing.bands.<name>.size` | ints.positive | `16` | Number of slots the band holds. |
+| `nixk3s.addressing.bands.<name>.description` | str | `""` | What the band is for. |
+| `nixk3s.addressing.bindings` | attrsOf str | `{ }` | Origin to band name; every origin using a slot must appear. |
+| `nixk3s.addressing.reservations` | attrsOf submodule | `{ }` | Positions held by workloads this module does not render. |
+| `nixk3s.addressing.reservations.<name>.slot` | ints.unsigned | required | The reserved position. |
+| `nixk3s.addressing.reservations.<name>.origin` | str | required | Origin whose band the position is drawn from. |
+| `nixk3s.addressing.reservations.<name>.note` | str | required | What holds the position. |
+| `nixk3s.addressing.gpuBand` | nullOr str | `null` | Band an app takes when it burns the GPU, overriding its origin's band. |
+| `nixk3s.addressing.fallbackBand` | nullOr str | `null` | Band an origin is advised to bind when no category fits; never applied automatically. |
+| `nixk3s.addressing.warnFreeAtOrBelow` | ints.unsigned | `2` | Warn when a band has this many free slots or fewer; `0` disables. |
+| `nixk3s.addressing.report` | attrsOf submodule (read-only) | computed | Occupancy report per band. |
+| `nixk3s.addressing.report.<band>.base` | ints.unsigned (read-only) | computed | First slot in the band. |
+| `nixk3s.addressing.report.<band>.last` | ints.unsigned (read-only) | computed | Last slot in the band. |
+| `nixk3s.addressing.report.<band>.size` | ints.positive (read-only) | computed | Number of slots in the band. |
+| `nixk3s.addressing.report.<band>.taken` | attrsOf str (read-only) | computed | Occupied slots, as slot to app name. |
+| `nixk3s.addressing.report.<band>.free` | listOf ints.unsigned (read-only) | computed | Free slots, ascending. |
+| `nixk3s.addressing.report.<band>.nextFree` | nullOr ints.unsigned (read-only) | computed | Lowest free slot, or null when full. |
+| `nixk3s.addressing.report.<band>.origins` | listOf str (read-only) | computed | Origins bound to the band. |
+
+The module also adds `origin` and `slot` to every app (see the app grammar
+table). Bands must not overlap.
+
+### `nixk3s.cockpit` — `nixidyModules.cockpit`
+
+The platform's own surfaces, translated into the app grammar. The module
+imports `apps`; `apps` does not import it. It is not part of
+`nixidyModules.default`.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.cockpit.origin` | str | `"nixk3s"` | Origin the surfaces are addressed under. |
+| `nixk3s.cockpit.project` | str | `"management"` | Delivery project used unless a surface says otherwise. |
+| `nixk3s.cockpit.surfaces` | attrsOf submodule | `{ }` | Surfaces, keyed by a name of the consumer's choosing. |
+| `nixk3s.cockpit.emptyStartAccepted` | listOf str (read-only) | computed | Directories allowed to start empty against a catalogue refusal. |
+| `nixk3s.cockpit.slots` | attrsOf ints.unsigned (read-only) | computed | Surface to claimed slot. |
+| `nixk3s.cockpit.clusterSlots` | attrsOf ints.unsigned (read-only) | computed | Every declared surface that claims a slot. |
+| `nixk3s.cockpit.renderedByGrammar` | listOf str (read-only) | computed | Surfaces rendered through the app grammar. |
+| `nixk3s.cockpit.renderedDirectly` | listOf str (read-only) | computed | Surfaces delivered as opaque manifests. |
+| `nixk3s.cockpit.notRendered` | listOf str (read-only) | computed | Surfaces that deliberately render nothing. |
+
+#### Surfaces — `nixk3s.cockpit.surfaces.<name>`
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `enable` | bool | `true` | Render the surface; set false to park it. |
+| `face` | enum from the catalogue (`"homarr"`) | required | Which catalogued face this surface runs. |
+| `version` | str | required | Image tag. |
+| `image` | nullOr str | `null` | Whole image reference, overriding repository and version. |
+| `namespace` | str | required | Namespace the surface lands in. |
+| `createNamespace` | bool | `false` | Anchor the namespace. |
+| `project` | str | `nixk3s.cockpit.project` | Delivery project. |
+| `slot` | nullOr ints.unsigned | `null` | Position in the fleet's identity space. |
+| `exposure` | enum `"internal"`, `"nb"`, `"public"` | `"internal"` | Reachability class. |
+| `scaling` | enum `"always"`, `"scale-to-zero"` | `"always"` | Whether the surface may idle to zero. |
+| `wake` | nullOr enum `"keda"`, `"sablier"` | `null` | Wake front for a scale-to-zero surface. |
+| `adopt` | bool | `false` | Render with server-side apply and diff. |
+| `posixIdentity` | nullOr submodule | `null` | Numeric uid/gid the image drops to, when the catalogue says it does. |
+| `posixIdentity.uid` | ints.unsigned | required | User id the entrypoint drops to. |
+| `posixIdentity.gid` | ints.unsigned | required | Group id. |
+| `state` | attrsOf submodule | `{ }` | Backing for each directory the catalogue says the face writes. |
+| `state.<dir>.claim` | nullOr str | `null` | Existing PersistentVolumeClaim, by name. |
+| `state.<dir>.hostPath` | nullOr str | `null` | Directory on the node. |
+| `state.<dir>.hostPathType` | enum `"Directory"`, `"DirectoryOrCreate"` | `"Directory"` | Whether the node path must already exist. |
+| `state.<dir>.emptyStartAccepted` | nullOr str | `null` | Reason for accepting the catalogue's empty-start refusal. |
+| `probes` | attrsOf submodule | `{ }` | Patience budget for each probe the catalogue warrants. |
+| `probes.<kind>.initialDelaySeconds` | ints.unsigned | `0` | Delay before the first probe. |
+| `probes.<kind>.periodSeconds` | ints.positive | required | Interval between probes. |
+| `probes.<kind>.failureThreshold` | ints.positive | required | Failures tolerated before acting. |
+| `probes.<kind>.timeoutSeconds` | ints.positive | required | Maximum duration of one probe. |
+| `env` | attrsOf str | `{ }` | Extra environment, merged over the catalogue's. |
+| `secrets` | attrsOf submodule | `{ }` | Secrets the surface consumes, keyed by Secret name. |
+| `secrets.<name>.env` | attrsOf str | `{ }` | `VAR = "key"` references rendered as `secretKeyRef`. |
+
+The catalogue lives in `lib/cockpit.nix`. State keys must match the
+catalogue's directory names, probe keys must match the probes it warrants, and
+the catalogue's own environment variables and refused probes cannot be
+overridden.
+
+### `nixapps.apps.naming` — `nixidyModules.recipes.naming`
+
+A recipe that declares the naming application as six apps through
+`nixk3s.apps`. It must be composed with `nixidyModules.apps` and
+`nixidyModules.addressing`, and it reads identities from
+`nixk3s.appPlatform.identities` and a band binding for origin `"nixapps"`.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixapps.apps.naming.enable` | bool | `false` | Enable the recipe. |
+| `nixapps.apps.naming.namespace` | str | required | Namespace for every naming workload. |
+| `nixapps.apps.naming.webImage` | str | required | Digest-pinned web image. |
+| `nixapps.apps.naming.workerImage` | str | required | Digest-pinned image holding the API, migration and queue binaries. |
+| `nixapps.apps.naming.snapshotClaimName` | str | required | Existing claim read by the snapshot worker. |
+| `nixapps.apps.naming.databaseHost` | str | required | Host of the existing PostgreSQL service. |
+| `nixapps.apps.naming.databasePort` | port | `5432` | PostgreSQL port. |
+| `nixapps.apps.naming.databaseName` | str | `"naming"` | Database name. |
+| `nixapps.apps.naming.databaseUser` | str | `"naming"` | Database user. |
+| `nixapps.apps.naming.databaseSecretName` | str | required | Secret holding the database password. |
+| `nixapps.apps.naming.databasePasswordKey` | str | `"password"` | Key inside that Secret. |
+| `nixapps.apps.naming.cursorSecretName` | str | required | Secret holding the cursor signing key. |
+| `nixapps.apps.naming.cursorSecretKey` | str | `"key"` | Key inside that Secret. |
+| `nixapps.apps.naming.agentAccounts` | listOf attrs | `[ ]` | Native account definitions. |
+| `nixapps.apps.naming.accountQueueSecretName` | nullOr str | `null` | Secret holding the account queue key. |
+| `nixapps.apps.naming.agentStateClaimName` | nullOr str | `null` | Claim holding native account state. |
+| `nixapps.apps.naming.githubTokenSecretName` | nullOr str | `null` | Secret holding a GitHub token. |
+| `nixapps.apps.naming.githubTokenKey` | str | `"token"` | Key inside that Secret. |
+| `nixapps.apps.naming.webSlot` | ints.between 1 254 | required | Slot for the web app. |
+| `nixapps.apps.naming.apiSlot` | ints.between 1 254 | required | Slot for the API app. |
+| `nixapps.apps.naming.allowedHosts` | listOf str | required | Allowed HTTP hosts. |
+| `nixapps.apps.naming.allowedOrigins` | listOf str | required | Allowed HTTP origins. |
+| `nixapps.apps.naming.modelCatalogue` | attrs | required | Operator model catalogue, serialized for the API and model worker. |
+| `nixapps.apps.naming.modelPhasePolicy` | attrs | required | Deadline and token policy per model phase. |
+| `nixapps.apps.naming.modelSecrets` | attrsOf submodule | `{ }` | Serving-door credentials, keyed by name; each has a required `secret` (str) and `env` (attrsOf str). |
+| `nixapps.apps.naming.databaseSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+| `nixapps.apps.naming.queueSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+| `nixapps.apps.naming.admissionSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+| `nixapps.apps.naming.apiSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+| `nixapps.apps.naming.modelWorkerSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+| `nixapps.apps.naming.contractWorkerSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+| `nixapps.apps.naming.snapshotWorkerSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+| `nixapps.apps.naming.revalidationWorkerSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+| `nixapps.apps.naming.migrationSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
+
+The generated setting names are:
+
+| Group | Setting names |
+|---|---|
+| `databaseSettings` | `DB_STATEMENT_TIMEOUT_MS`, `DB_LOCK_TIMEOUT_MS`, `DB_IDLE_TIMEOUT_MS` |
+| `queueSettings` | `MODEL_QUEUE_CAPACITY`, `WORK_QUEUE_CAPACITY`, `PARTITION_EXECUTION_TIMEOUT_SECONDS` |
+| `admissionSettings` | `WORKER_MAX_CALIBRATION_PROBES`, `WORKER_MAX_EXACT_CARDINALITY`, `WORKER_MAX_PARTITIONS`, `WORKER_MAX_PARTITION_CANDIDATES`, `WORKER_MAX_RULE_EVALUATIONS_PER_PARTITION`, `WORKER_MAX_REGISTRY_CHECKS_PER_PARTITION`, `WORKER_MAX_REGISTRY_TARGETS` |
+| `apiSettings` | `DATABASE_POOL_SIZE`, `CONTROL_HEARTBEAT_SECONDS`, `HEARTBEAT_STALE_SECONDS`, `FINAL_VERIFICATION_EXECUTION_TIMEOUT_SECONDS`, `CHAT_CONTEXT_MESSAGES`, `CHAT_CONTEXT_BYTES`, `MAX_SYNCHRONOUS_MODEL_WAITERS` |
+| `modelWorkerSettings` | `MODEL_WORKER_POOL_SIZE`, `SEMANTIC_BATCH_CANDIDATES`, `SEMANTIC_BATCH_PAIRS`, `RANKING_EXECUTION_TIMEOUT_SECONDS`, `MODEL_WORKER_HEARTBEAT_SECONDS`, `MODEL_WORKER_POLL_MILLISECONDS`, `MODEL_WORKER_LEASE_SECONDS`, `MODEL_WORKER_RETRY_DELAY_SECONDS`, `MODEL_WORKER_PRIORITY_AGING_SECONDS`, `MODEL_WORKER_INTERACTIVE_BURST`, `MODEL_WORKER_MAX_ACTIVE_TOTAL`, `MODEL_WORKER_MAX_ATTEMPTS` |
+| `contractWorkerSettings` | `WORKER_POLL_SECONDS`, `WORKER_LEASE_SECONDS`, `WORKER_MAX_ATTEMPTS`, `WORKER_MAX_PARTITION_WORKING_SET_BYTES` |
+| `snapshotWorkerSettings` | `SNAPSHOT_WORKER_POLL_SECONDS`, `SNAPSHOT_WORKER_LEASE_SECONDS`, `SNAPSHOT_WORKER_MAX_ATTEMPTS`, `SNAPSHOT_WORKER_TIMEOUT_SECONDS` |
+| `revalidationWorkerSettings` | `REGISTRY_REVALIDATION_WORKER_POLL_SECONDS`, `REGISTRY_REVALIDATION_WORKER_LEASE_SECONDS`, `REGISTRY_REVALIDATION_WORKER_MAX_ATTEMPTS`, `REGISTRY_REVALIDATION_WORKER_TIMEOUT_SECONDS` |
+| `migrationSettings` | `MIGRATION_STATEMENT_TIMEOUT_MS`, `MIGRATION_LOCK_TIMEOUT_MS` |
+
+### `lib.mkConsumerModule`
+
+`mkConsumerModule` is the published catalogue-to-grammar translator. It is a
+function, not a fixed module: the option paths below are relative to the
+`optionPath` the caller chooses (by default `[ namespace ]`).
+
+Constructor arguments:
+
+| Argument | Type | Default | Purpose |
+|---|---|---|---|
+| `namespace` | str | required | Stable label used in diagnostics. |
+| `optionPath` | listOf str | `[ namespace ]` | Where the generated options are placed. |
+| `catalogue` | attrs | `null` | One catalogue; mutually exclusive with `roots`. |
+| `roots` | attrs | `null` | Several catalogue roots; mutually exclusive with `catalogue`. |
+| `root` | str | `"applications"` | Root name in the one-catalogue form. |
+| `selector` | str | `"app"` | Option naming the selected catalogue entry. |
+| `platformOption` | str | `"clusterPlatform"` | Name of the published platform options. |
+| `publishPlatformOptions` | bool | `true` | Publish the platform option node. |
+| `platformOf` | function | `null` | Resolves platform values when publication is suppressed. |
+| `originOptionPath` | listOf str | option path plus platform `origin` | Where diagnostics read the origin. |
+| `extraPlatformOptions` | attrs | `{ }` | Additional platform options. |
+| `extraNamespaceOptions` | attrs | `{ }` | Additional options beside the roots. |
+| `extraOptions` | attrs | `{ }` | Additional or replacement per-declaration options. |
+| `extend` | function | identity | Hook that refines the rendered app per entry. |
+| `extraAssertions` | function | none | Additional assertions over all workloads. |
+| `extraWarnings` | function | none | Additional warnings over all workloads. |
+| `extraConfig` | function | none | Additional config derived from all workloads. |
+
+Generated options (relative to `<optionPath>`):
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `<optionPath>.clusterPlatform.namespace` | str | required | Namespace workloads land in, when a root exposes `namespace`. |
+| `<optionPath>.clusterPlatform.project` | str | required | Delivery project workloads belong to. |
+| `<optionPath>.clusterPlatform.origin` | nullOr str | `null` | Declaring origin, read by the band model. |
+| `<optionPath>.clusterSlots` | attrsOf ints.unsigned (read-only) | computed | Workload to claimed slot. |
+| `<optionPath>.renderedByGrammar` | listOf str (read-only) | computed | Enabled entries dispatched to `app`. |
+| `<optionPath>.renderedDirectly` | listOf str (read-only) | computed | Enabled `manifest` entries with at least one object. |
+| `<optionPath>.notRendered` | listOf str (read-only) | computed | Enabled `reference` entries. |
+| `<optionPath>.<root>.<name>.<selector>` | enum of catalogue entries | entry-dependent | Selected catalogue entry; absent on fixed-entry roots. |
+
+Declaration options available per root (a root may enable or disable the
+common ones; `enable` is always present):
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `<name>.enable` | bool | `true` | Render the workload. |
+| `<name>.version` | nullOr str | `null` | Version, used as the catalogue image's tag. |
+| `<name>.image` | nullOr str | `null` | Whole image reference, replacing repository plus version. |
+| `<name>.manifests` | listOf str | `[ ]` | Opaque YAML for `manifest` entries. |
+| `<name>.companionImages` | attrsOf str | `{ }` | Images for companions that have their own. |
+| `<name>.companionResources` | attrsOf submodule | `{ }` | Resource scalars per companion. |
+| `<name>.initImages` | attrsOf str | `{ }` | Images for init steps that have their own. |
+| `<name>.objectName` | nullOr str | `null` | Name for the rendered objects when the live ones differ. |
+| `<name>.replicas` | nullOr ints.unsigned | `null` | Replica count. |
+| `<name>.namespace` | str | platform namespace | Namespace the workload lands in. |
+| `<name>.createNamespace` | bool | `false` | Anchor the namespace. |
+| `<name>.project` | str | platform project | Delivery project. |
+| `<name>.slot` | nullOr ints.unsigned | `null` | Position in the fleet's identity space. |
+| `<name>.exposure` | enum `"internal"`, `"nb"`, `"public"` | `"internal"` | Reachability class. |
+| `<name>.scaling` | enum `"always"`, `"scale-to-zero"` | `"always"` | Whether the workload may idle to zero. |
+| `<name>.wake` | nullOr enum `"keda"`, `"sablier"` | `null` | Wake front. |
+| `<name>.adopt` | bool | `false` | Take over existing objects with server-side apply and diff. |
+| `<name>.harden` | bool | `true` | Stamp the catalogue's hardening classes. |
+| `<name>.state` | attrsOf backing | `{ }` | Backing for each directory the catalogue says it writes. |
+| `<name>.probes` | attrsOf probeBudget | `{ }` | This cluster's probe budgets. |
+| `<name>.resources.cpuRequest` | nullOr str | `null` | CPU request. |
+| `<name>.resources.memoryRequest` | nullOr str | `null` | Memory request. |
+| `<name>.resources.cpuLimit` | nullOr str | `null` | CPU limit. |
+| `<name>.resources.memoryLimit` | nullOr str | `null` | Memory limit. |
+| `<name>.credentials.secret` | nullOr str | `null` | Secret delivering the catalogue's credential variables. |
+| `<name>.credentials.keys` | attrsOf str | `{ }` | Per-variable key overrides. |
+| `<name>.credentials.secrets` | attrsOf str | `{ }` | Per-variable Secret overrides. |
+| `<name>.requires.<service>.endpoint` | str | required | URL of a service the workload needs. |
+| `<name>.publicUrl` | nullOr str | `null` | URL the workload is reached at, for self-referential links. |
+| `<name>.identity` | nullOr str | `null` | Identity role. |
+| `<name>.env` | attrsOf str | `{ }` | Extra plain environment. |
+| `<name>.args` | listOf str | `[ ]` | Extra entrypoint arguments. |
+
+Backing entries (`<name>.state.<dir>`):
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `claim` | nullOr str | `null` | Existing PersistentVolumeClaim, by name. |
+| `hostPath` | nullOr str | `null` | Directory on the node. |
+| `configMap` | nullOr str | `null` | Existing ConfigMap, by name. |
+| `secret` | nullOr str | `null` | Existing Secret, by name. |
+| `emptyDir` | bool | `false` | Scratch directory discarded with the pod. |
+| `ownership` | enum `"site-curated"`, `"kubelet"` | `"site-curated"` | Whether the kubelet applies the identity's `fsGroup`. |
+| `volumeName` | nullOr str | `null` | Rendered volume name when the live object differs. |
+| `hostPathType` | enum `"Directory"`, `"DirectoryOrCreate"`, `"File"`, `"FileOrCreate"`, `"Socket"`, `"CharDevice"`, `"BlockDevice"` | `"Directory"` | `hostPath.type`. |
+| `readOnly` | bool | `false` | Mount read-only. |
+| `sharedWith` | nullOr str | `null` | Another state key whose physical backing this one shares. |
+| `subPath` | nullOr str | `null` | Relative directory within a shared backing. |
+| `mountOrder` | nullOr ints.unsigned | `null` | Position in the rendered mount list for a shared backing. |
+
+Probe budgets (`<name>.probes.<kind>`):
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `periodSeconds` | nullOr ints.positive | `null` | Interval; null takes the catalogue's. |
+| `failureThreshold` | nullOr ints.positive | `null` | Failures tolerated; null takes the catalogue's. |
+| `timeoutSeconds` | nullOr ints.positive | `null` | Timeout; null takes the catalogue's. |
+| `initialDelaySeconds` | nullOr ints.unsigned | `null` | Delay before the first probe. |
+
+## Usage
+
+### NixOS host
+
+```nix
+{
+  inputs.nixk3s.url = "git+https://git.corbet.ch/corbet-nix/nixk3s-corbet-ch.git";
+
+  outputs = { self, nixpkgs, nixk3s, ... }:
+    let
+      system = "x86_64-linux";
+    in {
+      nixosConfigurations.host-a = nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [
+          nixk3s.nixosModules.k3s-host
+          {
+            nixk3s.host = {
+              enable = true;
+              role = "server";
+              nodeLabels.gpu = "amd";
+            };
+          }
+        ];
+      };
+    };
+}
+```
+
+### nixidy environment
+
+```nix
+{
+  inputs.nixk3s.url = "git+https://git.corbet.ch/corbet-nix/nixk3s-corbet-ch.git";
+  inputs.nixidy.url = "github:arnarg/nixidy";
+
+  outputs = { self, nixpkgs, nixidy, nixk3s, ... }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs { inherit system; };
+    in {
+      nixidyEnvs.${system} = nixidy.lib.mkEnvs {
+        inherit pkgs;
+        envs.example.modules = [
+          nixk3s.nixidyModules.default
+          {
+            nixidy.target.repository = "https://example.org/example-org/gitops.git";
+            nixidy.target.branch = "main";
+
+            nixk3s.tenancy = {
+              enable = true;
+              projects.apps.destinationNamespaces = [ "example-apps" ];
+            };
+
+            nixk3s.apps.example-web = {
+              namespace = "example-apps";
+              image = "registry.example.org/example/web:1.2.3@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+              ports.http.number = 8080;
+              exposure = "internal";
+            };
+          }
+        ];
+      };
+    };
+}
+```
+
+The rendered tree is then committed and reconciled by Argo CD; the pattern is
+described in [docs/SPINE.md](docs/SPINE.md).
+
+### Consumer catalogue
+
+```nix
+nixk3s.lib.mkConsumerModule {
+  namespace = "nixexample";
+  catalogue = (import ./catalogue.nix { }).entries;
+}
+```
+
+This produces `nixexample.clusterPlatform` and `nixexample.applications`.
+The general form passes `roots` instead of `catalogue`; see
+[docs/CONSUMER.md](docs/CONSUMER.md).
+
+## Integration with sibling repositories
+
+This repository takes no sibling `nix*` repository as a flake input. Its only
+non-nixpkgs input is `nixidy`.
+
+The following sibling repositories list this repository as a flake input:
+`nixapps`, `nixci`, `nixcloud`, `nixcreative`, `nixdb`, `nixdev`, `nixhome`,
+`nixmsg`, `nixnotes`, `nixoffice`, `nixrecord`, `nixshare`, `nixvault`,
+`nixwatch`.
+
+The naming recipe (`nixidyModules.recipes.naming`) was folded in from the
+nixapps repository; the recipe's option path remains `nixapps.apps.naming`.
+
+## Checks and tests
+
+`nix flake check` evaluates every check under `checks.x86_64-linux`. Only
+`x86_64-linux` is declared, because the checks build real nixidy environments
+whose manifest reads are import-from-derivation. CI selects checks through
+`.ci/ccid.toml` and runs them with `.ci/run-cached.sh`; the per-push job runs
+the native and list selections, and the manually triggered heavy job runs the
+`all-systems` selection.
+
+| Check | What it verifies |
+|---|---|
+| `tenancy-renders` | Renders the tenancy module together with the app grammar, the addressing module and the examples in `examples/all`, producing a nixidy environment package. |
+| `apps-render` | Parses the manifests the grammar produced and asserts fields: selectors match pods, Service ports resolve, state backings and node pins appear, secrets are references, init order is preserved, scale-to-zero omits replicas, created namespaces are protected, and a private overlay lands on the rendered objects. |
+| `apps-fail-closed` | Renders one otherwise-valid declaration for each app-grammar guard with exactly one violation and asserts refusal; control declarations must render, and guard refusals are read back by message. |
+| `addressing` | Renders in-band declarations and asserts the report; asserts eval failure for out-of-band slots, unbound origins, unknown bands, duplicate claims, overlapping bands and a full band; asserts the refusal text names the app, number and bands; checks the grammar with the model enabled and disabled. |
+| `cockpit-eval` | Resolves an example surface in two environments and asserts every cockpit guard refuses a declaration that violates it, with message checks for assertion-shaped failures. |
+| `cockpit-render` | Reads the rendered cockpit tree and asserts the catalogue-supplied port, probe pages, paths and identity reach the manifests, the declaration supplies probe budgets, a refused probe is absent, and `adopt` changes only the Application's apply behaviour (read from two renders). |
+| `consumer-eval` | Asserts each consumer-factory guard refuses a declaration with exactly one violation, by message, against a control that renders. |
+| `consumer-render` | Reads the factory's rendered manifests and asserts the knowledge/value split and the accepted catalogue spellings (ports, mounts, probes, credentials, hardening). |
+| `consumer-multi-root` | Asserts the multi-root factory's guards and messages, including dispatch by entry kind and slot publication for manifest and reference entries. |
+| `consumer-multi-root-renders` | Produces the rendered nixidy environment package for the multi-root example. |
+| `host-module-evaluates` | Composes `nixosModules.k3s-host` into a NixOS system and forces the configuration's derivation path, evaluating every option, assertion and type check without building the system. |
+
+The host check evaluates the configuration; it does not boot a machine. The
+example host configuration uses a `tmpfs` root and exists only to type-check
+the module.
 
 ## Licence
 
