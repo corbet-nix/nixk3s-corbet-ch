@@ -311,6 +311,11 @@ in
         builtins.unsafeDiscardStringContext host.config.system.build.toplevel.drvPath
       );
 
+      host-module-eval = import ./checks/host-module-eval.nix {
+        inherit pkgs lib system;
+        k3sHostModule = self.nixosModules.k3s-host;
+      };
+
       fra-handover-module-eval = import ./checks/fra-handover-module-eval.nix {
         inherit pkgs lib system;
         fraHandoverModule = self.nixosModules.fra-handover;

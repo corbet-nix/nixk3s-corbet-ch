@@ -53,6 +53,13 @@ Runs k3s on a NixOS node and renders the module's settings into
 | `nixk3s.host.nodeLabels` | attrsOf str | `{ }` | Node labels, rendered as `--node-label=<key>=<value>`. |
 | `nixk3s.host.airgapImages` | listOf package | `[ ]` | Image tarballs assigned to `services.k3s.images`. |
 | `nixk3s.host.disableComponents` | listOf str | `[ "traefik" "servicelb" "local-storage" ]` | k3s components to disable; rendered only when `role = "server"`. |
+| `nixk3s.host.memorySwap` | nullOr (enum `"NoSwap"`, `"LimitedSwap"`) | `null` | Kubelet `memorySwap.swapBehavior` drop-in under `kubelet.conf.d/` when set; `null` writes nothing. Does not inject `--kubelet-arg=fail-swap-on=false`. |
+| `nixk3s.host.memorySwapDropInName` | str | `"10-nixk3s-memory-swap.conf"` | Drop-in filename in `kubelet.conf.d/`; non-empty, no slashes when `memorySwap` is set. |
+| `nixk3s.host.importImagesOnSwitch.enable` | bool | `false` | Import declared `services.k3s.images` into containerd on switch via the `k3s-agent-images-import` oneshot, without restarting k3s; only created when images are declared. |
+| `nixk3s.host.importImagesOnSwitch.postImportUnit` | nullOr str | `null` | Optional unit restarted (`systemctl --no-block restart`) after importing. |
+| `nixk3s.host.importImagesOnSwitch.waitAttempts` | positive int | `60` | `k3s ctr version` probes before importing. |
+| `nixk3s.host.importImagesOnSwitch.waitIntervalSeconds` | positive int | `5` | Seconds between probes. |
+| `nixk3s.host.importImagesOnSwitch.timeoutStartSec` | positive int | `600` | `TimeoutStartSec` of the import unit. |
 | `nixk3s.host.extraFlags` | listOf str | `[ ]` | Raw flags appended to `services.k3s.extraFlags`. |
 
 `nodeLabels` are applied by k3s only at first node registration; the option
@@ -721,6 +728,7 @@ the native and list selections, and the manually triggered heavy job runs the
 | `consumer-multi-root` | Asserts the multi-root factory's guards and messages, including dispatch by entry kind and slot publication for manifest and reference entries. |
 | `consumer-multi-root-renders` | Produces the rendered nixidy environment package for the multi-root example. |
 | `host-module-evaluates` | Composes `nixosModules.k3s-host` into a NixOS system and forces the configuration's derivation path, evaluating every option, assertion and type check without building the system. |
+| `host-module-eval` | Evaluates `nixk3s.host` disabled-by-default, with `LimitedSwap`, with image import (via `airgapImages` and via external `services.k3s.images`), and with invalid drop-in / post-import-unit values refused by assertion. |
 | `fra-handover-module-eval` | Evaluates `nixosModules.fra-handover` disabled, enabled with a stub binary, and with empty `imageName`/`user` assertions, then inspects the built image tarball config JSON for `RepoTags`, `Entrypoint`, `User`, `SSL_CERT_FILE`, and `extraEnv`. |
 | `flux-module-eval` | Evaluates `nixosModules.flux` disabled, enabled with a stub `fluxcut` (with and without shards, verifying every argument position and the no-shard arity), and with empty `sourceImage`/shard assertions. |
 | `manifests-prune-module-eval` | Evaluates `nixosModules.manifests-prune` disabled and enabled, asserts the declared set from tmpfiles settings, rules and `sops` paths and the unit ordering, refuses a relative or trailing-slash `manifestsDir`, and runs the real prune script against stales, dangling and dotfile links while keeping declared links, regular files and directories. |
