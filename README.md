@@ -22,6 +22,7 @@ The flake is evaluated on every system for its modules; only `checks` and
 |---|---|---|
 | `nixosModules` | `k3s-host` | The NixOS host module (`nixk3s.host`). |
 | `nixosModules` | `fra-handover` | Parameterized k3s airgap image module (`nixk3s.fraHandover`). |
+| `nixosModules` | `flux` | Parameterized Flux controllers k3s manifest module (`nixk3s.flux`). |
 | `nixosModules` | `default` | Alias for `nixosModules.k3s-host`. |
 | `nixidyModules` | `apps` | The app grammar (`nixk3s.apps`, `nixk3s.appPlatform`). |
 | `nixidyModules` | `tenancy` | The Argo CD AppProject tenancy model (`nixk3s.tenancy`). |
@@ -71,6 +72,29 @@ the image content.
 | `nixk3s.fraHandover.extraContents` | listOf package | `[ ]` | Extra packages included in the image alongside `package` and `pkgs.cacert`. |
 | `nixk3s.fraHandover.extraEnv` | listOf str | `[ ]` | Extra `KEY=VALUE` entries appended to `Env` after `SSL_CERT_FILE`. |
 | `nixk3s.fraHandover.image` | package (read-only) | built image | Exposes the built layered image derivation (for example, `image.imageTag`). |
+
+### `nixk3s.flux` — `nixosModules.flux`
+
+Renders the Flux controllers (source-controller, kustomize-controller and
+source-watcher, plus one kustomize-controller per shard) from a
+caller-supplied upstream Flux `install.yaml` by running the prebuilt
+`fluxcut` binary, and registers the result under
+`services.k3s.manifests`. The module compiles no Rust and invokes no
+Python; the caller pins the `fluxcut` package, the upstream manifest, the
+three controller images and any shards.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.flux.enable` | bool | `false` | Enable Flux controllers rendered as a k3s auto-deploy manifest via fluxcut. |
+| `nixk3s.flux.fluxcutPackage` | package | required when enabled | Prebuilt package providing `fluxcut` (via `meta.mainProgram` or `bin/fluxcut`). |
+| `nixk3s.flux.version` | str | required when enabled | Flux release version used in the derivation name `flux-<version>.yaml`; must not be empty. |
+| `nixk3s.flux.upstreamManifest` | package or path | required when enabled | Caller-supplied upstream Flux `install.yaml`, passed unchanged as the first `fluxcut` argument. |
+| `nixk3s.flux.sourceImage` | str | required when enabled | Pinned `source-controller` image reference; must not be empty. |
+| `nixk3s.flux.kustomizeImage` | str | required when enabled | Pinned `kustomize-controller` image reference; must not be empty. |
+| `nixk3s.flux.watcherImage` | str | required when enabled | Pinned `source-watcher` image reference; must not be empty. |
+| `nixk3s.flux.shards` | listOf str | `[ ]` | Extra kustomize-controller shards, each `"<shard>"` or `"<shard>:<manager>,..."`; entries must not be empty. |
+| `nixk3s.flux.manifestName` | str | `"flux"` | Key under `services.k3s.manifests` for the rendered manifest; must not be empty. |
+| `nixk3s.flux.manifest` | package (read-only) | built manifest | Exposes the rendered `flux-<version>.yaml` derivation, also registered as `services.k3s.manifests.<manifestName>.source`. |
 
 ### `nixk3s.tenancy` — `nixidyModules.tenancy`
 
@@ -636,6 +660,7 @@ the native and list selections, and the manually triggered heavy job runs the
 | `consumer-multi-root-renders` | Produces the rendered nixidy environment package for the multi-root example. |
 | `host-module-evaluates` | Composes `nixosModules.k3s-host` into a NixOS system and forces the configuration's derivation path, evaluating every option, assertion and type check without building the system. |
 | `fra-handover-module-eval` | Evaluates `nixosModules.fra-handover` disabled, enabled with a stub binary, and with empty `imageName`/`user` assertions, then inspects the built image tarball config JSON for `RepoTags`, `Entrypoint`, `User`, `SSL_CERT_FILE`, and `extraEnv`. |
+| `flux-module-eval` | Evaluates `nixosModules.flux` disabled, enabled with a stub `fluxcut` (with and without shards, verifying every argument position and the no-shard arity), and with empty `sourceImage`/shard assertions. |
 
 The host check evaluates the configuration; it does not boot a machine. The
 example host configuration uses a `tmpfs` root and exists only to type-check

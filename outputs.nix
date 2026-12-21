@@ -42,6 +42,7 @@ in
   nixosModules = {
     k3s-host = ./modules/k3s-host;
     fra-handover = ./modules/fra-handover;
+    flux = ./modules/flux;
     # Keep k3s-host as the default so existing consumers are unaffected.
     default = self.nixosModules.k3s-host;
   };
@@ -311,6 +312,11 @@ in
       fra-handover-module-eval = import ./checks/fra-handover-module-eval.nix {
         inherit pkgs lib system;
         fraHandoverModule = self.nixosModules.fra-handover;
+      };
+
+      flux-module-eval = import ./checks/flux-module-eval.nix {
+        inherit pkgs lib system;
+        fluxModule = self.nixosModules.flux;
       };
     }
   );
