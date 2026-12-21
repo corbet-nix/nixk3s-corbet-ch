@@ -95,6 +95,20 @@ three controller images and any shards.
 | `nixk3s.flux.shards` | listOf str | `[ ]` | Extra kustomize-controller shards, each `"<shard>"` or `"<shard>:<manager>,..."`; entries must not be empty. |
 | `nixk3s.flux.manifestName` | str | `"flux"` | Key under `services.k3s.manifests` for the rendered manifest; must not be empty. |
 | `nixk3s.flux.manifest` | package (read-only) | built manifest | Exposes the rendered `flux-<version>.yaml` derivation, also registered as `services.k3s.manifests.<manifestName>.source`. |
+| `nixk3s.flux.signers.enable` | bool | `false` | Enable the Flux signer keyring Secret rendered as a k3s auto-deploy manifest via `fluxkeys`. |
+| `nixk3s.flux.signers.fluxkeysPackage` | package | required when `signers.enable` | Prebuilt package providing `fluxkeys` (via `meta.mainProgram` or `bin/fluxkeys`). |
+| `nixk3s.flux.signers.keyringFile` | package, path or `null` | `null` | Caller-supplied keyring ConfigMap YAML passed to `fluxkeys --from-keyring`; exactly one of `keyringFile` or `workloadsDir` must be set when enabled. |
+| `nixk3s.flux.signers.workloadsDir` | package, path or `null` | `null` | Caller-supplied workloads directory passed as the positional `<workloads-dir>` argument to `fluxkeys`; exactly one of `keyringFile` or `workloadsDir` must be set when enabled. |
+| `nixk3s.flux.signers.namespace` | str | `"flux-system"` | Kubernetes namespace for the rendered Secret; must not be empty when enabled. |
+| `nixk3s.flux.signers.secretName` | str | `"${config.nixk3s.flux.signers.namespace}-signers"` | Kubernetes `metadata.name` for the rendered Secret; must not be empty when enabled. |
+| `nixk3s.flux.signers.manifestName` | str | `"${config.nixk3s.flux.signers.namespace}-signers"` | Key under `services.k3s.manifests` for the rendered manifest; must not be empty and must differ from `nixk3s.flux.manifestName` when enabled. |
+| `nixk3s.flux.signers.manifest` | package (read-only) | built manifest | Exposes the rendered signers manifest derivation when `signers.enable` is `true`, also registered as `services.k3s.manifests.<signers.manifestName>.source`. |
+
+The `signers` subunit uses a caller-supplied `fluxkeys` package with zero
+compilation and zero Python: `fluxkeys --flux-secret` renders the Secret
+that Flux verifies Git commits against, either from a keyring file
+(`--from-keyring <keyringFile>`) or from a workloads directory
+(positional `<workloadsDir>`).
 
 ### `nixk3s.tenancy` — `nixidyModules.tenancy`
 
