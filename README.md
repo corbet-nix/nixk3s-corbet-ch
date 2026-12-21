@@ -32,7 +32,8 @@ The flake is evaluated on every system for its modules; only `checks` and
 | `nixidyModules` | `addressing` | The band model (`nixk3s.addressing`). |
 | `nixidyModules` | `cockpit` | The platform-surface catalogue (`nixk3s.cockpit`); imports `apps`. |
 | `nixidyModules` | `recipes.naming` | The naming application recipe (`nixapps.apps.naming`). |
-| `nixidyModules` | `default` | Imports `apps`, `tenancy` and `addressing` together. It does **not** import `cockpit` or `recipes.naming`. |
+| `nixidyModules` | `nixos-assertions` | Opt-in bridge that forwards top-level `assertions` into `nixidy.assertions`; not part of `nixidyModules.default`. |
+| `nixidyModules` | `default` | Imports `apps`, `tenancy` and `addressing` together. It does **not** import `cockpit`, `recipes.naming` or `nixos-assertions`. |
 | `lib` | `mkConsumerModule` | The catalogue-to-grammar translator function. |
 | `checks.x86_64-linux` | see below | Rendering, refusal and NixOS-composition checks. |
 | `formatter.x86_64-linux` | — | `nixfmt-rfc-style`. |
@@ -520,6 +521,20 @@ A recipe that declares the naming application as six apps through
 | `nixapps.apps.naming.revalidationWorkerSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
 | `nixapps.apps.naming.migrationSettings.<setting>` | ints.positive | required | Values for `NAMING_<setting>`. |
 
+### `nixidyModules.nixos-assertions`
+
+An opt-in bridge for portable modules shared between NixOS, system-manager
+and nixidy. Those modules emit the conventional top-level `assertions`
+option, whereas nixidy evaluates `nixidy.assertions`; importing this module
+forwards the top-level list into `config.nixidy.assertions` so the checks
+stay live during manifest rendering. It is deliberately not part of
+`nixidyModules.default`: importing it adds a top-level `assertions` option
+to the environment, so taking it is a deliberate line.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `assertions` | listOf submodule (`assertion`, `message`) | `[ ]` | NixOS-style assertions forwarded into `nixidy.assertions`. |
+
 The generated setting names are:
 
 | Group | Setting names |
@@ -763,6 +778,7 @@ the native and list selections, and the manually triggered heavy job runs the
 | `manifests-prune-module-eval` | Evaluates `nixosModules.manifests-prune` disabled and enabled, asserts the declared set from tmpfiles settings, rules and `sops` paths and the unit ordering, refuses a relative or trailing-slash `manifestsDir`, and runs the real prune script against stales, dangling and dotfile links while keeping declared links, regular files and directories. |
 | `image-mirror-module-eval` | Evaluates `nixosModules.image-mirror` disabled, enabled over https with Basic auth and over http without, asserts the `networking.hosts` entry and unit ordering, refuses an empty host, empty or slashed registries, an empty user with a token file and a relative `certsDir`, and runs the real script against real Unix sockets to verify the generated `hosts.toml` files, their permissions and the missing-socket failure. |
 | `flux-mcp-module-eval` | Evaluates `nixosModules.flux-mcp` disabled, enabled with defaults and with a custom unit, asserts the kubeconfig and server unit hardening and flags, derives the token Secret name, refuses empty unit, namespace, service account and API server values, and verifies the generated kubeconfig script waits for the derived Secret and starts the server without blocking. |
+| `nixos-assertions-eval` | Evaluates `nixidyModules.nixos-assertions` with no assertions, with two passing entries that must merge into `nixidy.assertions` and render, and with a false entry that must appear in `nixidy.assertions` and stop the render. |
 
 The host check evaluates the configuration; it does not boot a machine. The
 example host configuration uses a `tmpfs` root and exists only to type-check

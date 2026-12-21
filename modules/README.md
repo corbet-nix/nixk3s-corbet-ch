@@ -10,6 +10,7 @@
 | [`apps/`](apps) | `nixidyModules.apps` | The app grammar: apps declare what they NEED, this renders the Application, Namespace, Deployment and Service. |
 | [`addressing/`](addressing) | `nixidyModules.addressing` | The band model: a repository binds a band, its apps take slots inside it, and a slot outside it fails eval. |
 | [`cockpit/`](cockpit) | `nixidyModules.cockpit` | The platform's own faces: a catalogue of the surfaces you open to see whether the platform is working, translated into the app grammar. |
+| [`nixos-assertions/`](nixos-assertions) | `nixidyModules.nixos-assertions` | Opt-in bridge forwarding top-level `assertions` into `nixidy.assertions` so portable NixOS/system-manager modules keep their checks live in nixidy; not part of `nixidyModules.default`. |
 
 The nixidy environment pattern and Argo CD bootstrap live in
 [docs/SPINE.md](../docs/SPINE.md) as a document rather than a module — it is a

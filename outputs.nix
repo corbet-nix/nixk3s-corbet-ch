@@ -63,6 +63,11 @@ in
     # bba17673e4c5a6552c0522135f3a30834feac7a6). Not part of `default`: taking a recipe is a
     # deliberate line. Option path unchanged (`nixapps.apps.naming`).
     recipes.naming = ./modules/recipes/naming;
+    # Opt-in bridge: forwards top-level `assertions` into `nixidy.assertions`
+    # so portable NixOS/system-manager modules keep their checks live in a
+    # nixidy environment. Deliberately not part of `default`: importing it
+    # adds a top-level `assertions` option to the environment.
+    nixos-assertions = ./modules/nixos-assertions;
     # THE GRAMMAR AND ITS INTERLOCKS, and deliberately NOT the cockpit. The
     # three below are independent — each works alone — but importing them
     # together is what makes the interlocks checkable (a destination missing
@@ -340,6 +345,11 @@ in
       flux-mcp-module-eval = import ./checks/flux-mcp-module-eval.nix {
         inherit pkgs lib system;
         fluxMcpModule = self.nixosModules.flux-mcp;
+      };
+
+      nixos-assertions-eval = import ./checks/nixos-assertions-eval.nix {
+        inherit pkgs lib nixidy;
+        nixosAssertionsModule = self.nixidyModules.nixos-assertions;
       };
     }
   );
