@@ -21,6 +21,7 @@ The flake is evaluated on every system for its modules; only `checks` and
 | Output | Name | What it is |
 |---|---|---|
 | `nixosModules` | `k3s-host` | The NixOS host module (`nixk3s.host`). |
+| `nixosModules` | `fra-handover` | Parameterized k3s airgap image module (`nixk3s.fraHandover`). |
 | `nixosModules` | `default` | Alias for `nixosModules.k3s-host`. |
 | `nixidyModules` | `apps` | The app grammar (`nixk3s.apps`, `nixk3s.appPlatform`). |
 | `nixidyModules` | `tenancy` | The Argo CD AppProject tenancy model (`nixk3s.tenancy`). |
@@ -53,6 +54,23 @@ Runs k3s on a NixOS node and renders the module's settings into
 
 `nodeLabels` are applied by k3s only at first node registration; the option
 does not change a live node object after registration.
+
+### `nixk3s.fraHandover` — `nixosModules.fra-handover`
+
+Builds a layered container image from a caller-supplied `fra-handover` package
+with `pkgs.dockerTools.buildLayeredImage` and registers it in
+`services.k3s.images`. No image tag is hardcoded, so the tag is derived from
+the image content.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.fraHandover.enable` | bool | `false` | Enable the airgap container image for the node-maintenance handover controller. |
+| `nixk3s.fraHandover.package` | package | required when enabled | Prebuilt package providing `fra-handover` (via `meta.mainProgram` or `bin/fra-handover`). |
+| `nixk3s.fraHandover.imageName` | str | `"corbet/fra-handover"` | Repository name passed to `pkgs.dockerTools.buildLayeredImage`; must not be empty. |
+| `nixk3s.fraHandover.user` | str | `"65534:65534"` | Numeric `uid:gid` configured in the container image; must not be empty. |
+| `nixk3s.fraHandover.extraContents` | listOf package | `[ ]` | Extra packages included in the image alongside `package` and `pkgs.cacert`. |
+| `nixk3s.fraHandover.extraEnv` | listOf str | `[ ]` | Extra `KEY=VALUE` entries appended to `Env` after `SSL_CERT_FILE`. |
+| `nixk3s.fraHandover.image` | package (read-only) | built image | Exposes the built layered image derivation (for example, `image.imageTag`). |
 
 ### `nixk3s.tenancy` — `nixidyModules.tenancy`
 
@@ -617,6 +635,7 @@ the native and list selections, and the manually triggered heavy job runs the
 | `consumer-multi-root` | Asserts the multi-root factory's guards and messages, including dispatch by entry kind and slot publication for manifest and reference entries. |
 | `consumer-multi-root-renders` | Produces the rendered nixidy environment package for the multi-root example. |
 | `host-module-evaluates` | Composes `nixosModules.k3s-host` into a NixOS system and forces the configuration's derivation path, evaluating every option, assertion and type check without building the system. |
+| `fra-handover-module-eval` | Evaluates `nixosModules.fra-handover` disabled, enabled with a stub binary, and with empty `imageName`/`user` assertions, then inspects the built image tarball config JSON for `RepoTags`, `Entrypoint`, `User`, `SSL_CERT_FILE`, and `extraEnv`. |
 
 The host check evaluates the configuration; it does not boot a machine. The
 example host configuration uses a `tmpfs` root and exists only to type-check

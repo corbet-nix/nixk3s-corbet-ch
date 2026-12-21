@@ -41,7 +41,8 @@ in
   # that reason and is not part of the default.
   nixosModules = {
     k3s-host = ./modules/k3s-host;
-    # Only module in this class - trivially the default.
+    fra-handover = ./modules/fra-handover;
+    # Keep k3s-host as the default so existing consumers are unaffected.
     default = self.nixosModules.k3s-host;
   };
   nixidyModules = {
@@ -306,6 +307,11 @@ in
       host-module-evaluates = pkgs.writeText "nixk3s-host-drvpath" (
         builtins.unsafeDiscardStringContext host.config.system.build.toplevel.drvPath
       );
+
+      fra-handover-module-eval = import ./checks/fra-handover-module-eval.nix {
+        inherit pkgs lib system;
+        fraHandoverModule = self.nixosModules.fra-handover;
+      };
     }
   );
 
