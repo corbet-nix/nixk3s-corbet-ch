@@ -25,6 +25,7 @@ The flake is evaluated on every system for its modules; only `checks` and
 | `nixosModules` | `flux` | Parameterized Flux controllers k3s manifest module (`nixk3s.flux`). |
 | `nixosModules` | `manifests-prune` | Removal of undeclared k3s add-on links (`nixk3s.manifestsPrune`). |
 | `nixosModules` | `image-mirror` | Containerd registry mirrors via `hosts.toml` (`nixk3s.imageMirror`). |
+| `nixosModules` | `flux-mcp` | Hardened read-only Flux MCP server backed by a k3s ServiceAccount token (`nixk3s.fluxMcp`). |
 | `nixosModules` | `default` | Alias for `nixosModules.k3s-host`. |
 | `nixidyModules` | `apps` | The app grammar (`nixk3s.apps`, `nixk3s.appPlatform`). |
 | `nixidyModules` | `tenancy` | The Argo CD AppProject tenancy model (`nixk3s.tenancy`). |
@@ -164,6 +165,34 @@ Each file is written to a temporary directory and renamed into place.
 | `nixk3s.imageMirror.containerdSocket` | str | `"/run/k3s/containerd/containerd.sock"` | Containerd socket the script waits for before writing; must be absolute. |
 | `nixk3s.imageMirror.waitAttempts` | positive int | `150` | Number of attempts to wait for the containerd socket. |
 | `nixk3s.imageMirror.waitIntervalSeconds` | positive int | `2` | Delay in seconds between socket wait attempts. |
+
+### `nixk3s.fluxMcp` — `nixosModules.flux-mcp`
+
+Deploys the upstream `flux-operator-mcp` server (the nixpkgs package
+`fluxcd-operator-mcp`) as a hardened systemd unit reachable only from loopback
+peers. A non-blocking helper unit (`<unitName>-kubeconfig`) waits for the
+ServiceAccount token Secret, renders a `0700`-protected runtime kubeconfig
+from the k3s server CA, and starts the server with
+`systemctl start --no-block`; the server unit runs as a dynamic user, receives
+the kubeconfig only via `LoadCredential`, and is gated on the kubeconfig
+existing. Host-specific loopback addresses, reverse-proxy and certificate
+configuration stay in the caller.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.fluxMcp.enable` | bool | `false` | Enable the read-only Flux MCP server backed by a k3s ServiceAccount token. |
+| `nixk3s.fluxMcp.package` | package | `pkgs.fluxcd-operator-mcp` | Package providing `flux-operator-mcp`. |
+| `nixk3s.fluxMcp.unitName` | str | `"flux-mcp"` | Base name for the server and kubeconfig systemd units; must not be empty. |
+| `nixk3s.fluxMcp.namespace` | str | `"flux-system"` | Kubernetes namespace holding the ServiceAccount token Secret; must not be empty. |
+| `nixk3s.fluxMcp.serviceAccount` | str | `"flux-mcp"` | ServiceAccount name written into the generated kubeconfig; must not be empty. |
+| `nixk3s.fluxMcp.tokenSecretName` | str | `"${config.nixk3s.fluxMcp.serviceAccount}-token"` | Kubernetes Secret holding the ServiceAccount token; must not be empty. |
+| `nixk3s.fluxMcp.contextName` | str | `"k3s"` | Kubeconfig cluster and context name; must not be empty. |
+| `nixk3s.fluxMcp.apiServer` | str | `"https://127.0.0.1:6443"` | Kubernetes API server URL written into the kubeconfig; must not be empty. |
+| `nixk3s.fluxMcp.serverCaFile` | path | `"/var/lib/rancher/k3s/server/tls/server-ca.crt"` | Path to the k3s cluster CA certificate. |
+| `nixk3s.fluxMcp.port` | port | `8419` | Loopback HTTP port passed to `--port`. |
+| `nixk3s.fluxMcp.readOnly` | bool | `true` | Pass `--read-only` to the server when true. |
+| `nixk3s.fluxMcp.maskSecrets` | bool | `true` | Pass `--mask-secrets=true` or `--mask-secrets=false`. |
+| `nixk3s.fluxMcp.kubeconfigPath` | str (read-only) | `"/run/${config.nixk3s.fluxMcp.unitName}-kubeconfig/kubeconfig"` | Path of the rendered runtime kubeconfig. |
 
 ### `nixk3s.tenancy` — `nixidyModules.tenancy`
 
@@ -733,6 +762,7 @@ the native and list selections, and the manually triggered heavy job runs the
 | `flux-module-eval` | Evaluates `nixosModules.flux` disabled, enabled with a stub `fluxcut` (with and without shards, verifying every argument position and the no-shard arity), and with empty `sourceImage`/shard assertions. |
 | `manifests-prune-module-eval` | Evaluates `nixosModules.manifests-prune` disabled and enabled, asserts the declared set from tmpfiles settings, rules and `sops` paths and the unit ordering, refuses a relative or trailing-slash `manifestsDir`, and runs the real prune script against stales, dangling and dotfile links while keeping declared links, regular files and directories. |
 | `image-mirror-module-eval` | Evaluates `nixosModules.image-mirror` disabled, enabled over https with Basic auth and over http without, asserts the `networking.hosts` entry and unit ordering, refuses an empty host, empty or slashed registries, an empty user with a token file and a relative `certsDir`, and runs the real script against real Unix sockets to verify the generated `hosts.toml` files, their permissions and the missing-socket failure. |
+| `flux-mcp-module-eval` | Evaluates `nixosModules.flux-mcp` disabled, enabled with defaults and with a custom unit, asserts the kubeconfig and server unit hardening and flags, derives the token Secret name, refuses empty unit, namespace, service account and API server values, and verifies the generated kubeconfig script waits for the derived Secret and starts the server without blocking. |
 
 The host check evaluates the configuration; it does not boot a machine. The
 example host configuration uses a `tmpfs` root and exists only to type-check

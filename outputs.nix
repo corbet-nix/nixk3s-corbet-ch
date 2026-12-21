@@ -45,6 +45,7 @@ in
     flux = ./modules/flux;
     manifests-prune = ./modules/manifests-prune;
     image-mirror = ./modules/image-mirror;
+    flux-mcp = ./modules/flux-mcp;
     # Keep k3s-host as the default so existing consumers are unaffected.
     default = self.nixosModules.k3s-host;
   };
@@ -334,6 +335,11 @@ in
       image-mirror-module-eval = import ./checks/image-mirror-module-eval.nix {
         inherit pkgs lib system;
         imageMirrorModule = self.nixosModules.image-mirror;
+      };
+
+      flux-mcp-module-eval = import ./checks/flux-mcp-module-eval.nix {
+        inherit pkgs lib system;
+        fluxMcpModule = self.nixosModules.flux-mcp;
       };
     }
   );
