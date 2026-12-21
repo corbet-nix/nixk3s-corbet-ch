@@ -3,6 +3,7 @@
 | Module | Class | What it is |
 |---|---|---|
 | [`k3s-host/`](k3s-host) | `nixosModules.k3s-host` | The NixOS side: k3s server defaults, declarative node labels, airgap image import, disabled bundled components, extra server flags. |
+| [`manifests-prune/`](manifests-prune) | `nixosModules.manifests-prune` | Removes symlinks in the k3s auto-deploy manifests directory that the configuration no longer declares; regular files and directories are left alone. |
 | [`tenancy/`](tenancy) | `nixidyModules.tenancy` | The Argo CD AppProject tenancy model and its allowed-destination conventions. |
 | [`apps/`](apps) | `nixidyModules.apps` | The app grammar: apps declare what they NEED, this renders the Application, Namespace, Deployment and Service. |
 | [`addressing/`](addressing) | `nixidyModules.addressing` | The band model: a repository binds a band, its apps take slots inside it, and a slot outside it fails eval. |

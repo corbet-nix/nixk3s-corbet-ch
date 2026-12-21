@@ -23,6 +23,7 @@ The flake is evaluated on every system for its modules; only `checks` and
 | `nixosModules` | `k3s-host` | The NixOS host module (`nixk3s.host`). |
 | `nixosModules` | `fra-handover` | Parameterized k3s airgap image module (`nixk3s.fraHandover`). |
 | `nixosModules` | `flux` | Parameterized Flux controllers k3s manifest module (`nixk3s.flux`). |
+| `nixosModules` | `manifests-prune` | Removal of undeclared k3s add-on links (`nixk3s.manifestsPrune`). |
 | `nixosModules` | `default` | Alias for `nixosModules.k3s-host`. |
 | `nixidyModules` | `apps` | The app grammar (`nixk3s.apps`, `nixk3s.appPlatform`). |
 | `nixidyModules` | `tenancy` | The Argo CD AppProject tenancy model (`nixk3s.tenancy`). |
@@ -109,6 +110,23 @@ compilation and zero Python: `fluxkeys --flux-secret` renders the Secret
 that Flux verifies Git commits against, either from a keyring file
 (`--from-keyring <keyringFile>`) or from a workloads directory
 (positional `<workloadsDir>`).
+
+### `nixk3s.manifestsPrune` — `nixosModules.manifests-prune`
+
+Removes every symlink directly in the k3s auto-deploy manifests directory
+whose name nothing in the configuration declares. `systemd-tmpfiles` never
+deletes a link that is no longer declared, so a dropped manifest entry
+otherwise leaves a stale or dangling symlink that k3s re-applies or fails
+its deploy scan on. Declared names are computed from tmpfiles settings and
+rules and, when present, `sops` template and secret paths. Regular files
+and directories are never touched. The unit runs before k3s, after
+tmpfiles has linked the declared entries.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.manifestsPrune.enable` | bool | `false` | Enable removal of undeclared k3s add-on links. |
+| `nixk3s.manifestsPrune.manifestsDir` | str | `"/var/lib/rancher/k3s/server/manifests"` | The k3s auto-deploy manifests directory; must be absolute with no trailing slash. |
+| `nixk3s.manifestsPrune.declared` | listOf str (read-only) | computed | Declared manifest file names kept in `manifestsDir`. |
 
 ### `nixk3s.tenancy` — `nixidyModules.tenancy`
 
@@ -675,6 +693,7 @@ the native and list selections, and the manually triggered heavy job runs the
 | `host-module-evaluates` | Composes `nixosModules.k3s-host` into a NixOS system and forces the configuration's derivation path, evaluating every option, assertion and type check without building the system. |
 | `fra-handover-module-eval` | Evaluates `nixosModules.fra-handover` disabled, enabled with a stub binary, and with empty `imageName`/`user` assertions, then inspects the built image tarball config JSON for `RepoTags`, `Entrypoint`, `User`, `SSL_CERT_FILE`, and `extraEnv`. |
 | `flux-module-eval` | Evaluates `nixosModules.flux` disabled, enabled with a stub `fluxcut` (with and without shards, verifying every argument position and the no-shard arity), and with empty `sourceImage`/shard assertions. |
+| `manifests-prune-module-eval` | Evaluates `nixosModules.manifests-prune` disabled and enabled, asserts the declared set from tmpfiles settings, rules and `sops` paths and the unit ordering, refuses a relative or trailing-slash `manifestsDir`, and runs the real prune script against stales, dangling and dotfile links while keeping declared links, regular files and directories. |
 
 The host check evaluates the configuration; it does not boot a machine. The
 example host configuration uses a `tmpfs` root and exists only to type-check
