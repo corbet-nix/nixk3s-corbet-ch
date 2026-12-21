@@ -44,6 +44,7 @@ in
     fra-handover = ./modules/fra-handover;
     flux = ./modules/flux;
     manifests-prune = ./modules/manifests-prune;
+    image-mirror = ./modules/image-mirror;
     # Keep k3s-host as the default so existing consumers are unaffected.
     default = self.nixosModules.k3s-host;
   };
@@ -323,6 +324,11 @@ in
       manifests-prune-module-eval = import ./checks/manifests-prune-module-eval.nix {
         inherit pkgs lib system;
         manifestsPruneModule = self.nixosModules.manifests-prune;
+      };
+
+      image-mirror-module-eval = import ./checks/image-mirror-module-eval.nix {
+        inherit pkgs lib system;
+        imageMirrorModule = self.nixosModules.image-mirror;
       };
     }
   );

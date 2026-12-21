@@ -24,6 +24,7 @@ The flake is evaluated on every system for its modules; only `checks` and
 | `nixosModules` | `fra-handover` | Parameterized k3s airgap image module (`nixk3s.fraHandover`). |
 | `nixosModules` | `flux` | Parameterized Flux controllers k3s manifest module (`nixk3s.flux`). |
 | `nixosModules` | `manifests-prune` | Removal of undeclared k3s add-on links (`nixk3s.manifestsPrune`). |
+| `nixosModules` | `image-mirror` | Containerd registry mirrors via `hosts.toml` (`nixk3s.imageMirror`). |
 | `nixosModules` | `default` | Alias for `nixosModules.k3s-host`. |
 | `nixidyModules` | `apps` | The app grammar (`nixk3s.apps`, `nixk3s.appPlatform`). |
 | `nixidyModules` | `tenancy` | The Argo CD AppProject tenancy model (`nixk3s.tenancy`). |
@@ -127,6 +128,35 @@ tmpfiles has linked the declared entries.
 | `nixk3s.manifestsPrune.enable` | bool | `false` | Enable removal of undeclared k3s add-on links. |
 | `nixk3s.manifestsPrune.manifestsDir` | str | `"/var/lib/rancher/k3s/server/manifests"` | The k3s auto-deploy manifests directory; must be absolute with no trailing slash. |
 | `nixk3s.manifestsPrune.declared` | listOf str (read-only) | computed | Declared manifest file names kept in `manifestsDir`. |
+
+### `nixk3s.imageMirror` — `nixosModules.image-mirror`
+
+Writes one containerd `certs.d/<registry>/hosts.toml` per upstream registry,
+pointing pulls through a pull-through mirror first
+(`<scheme>://<host>:<port>/v2/<registry>`, `override_path = true`) and falling
+back to the upstream registry (`server`) automatically. Containerd reads
+`hosts.toml` at every pull, so a change never restarts `k3s.service`; the unit
+is `partOf = [ "k3s.service" ]` because k3s rewrites `certs.d` on start, so
+the files are re-created whenever k3s restarts. When `tokenFile` is set, the
+script adds a Basic `Authorization` header for the mirror host only and writes
+the files under `umask 077`; when it is not set, no header block is written.
+Each file is written to a temporary directory and renamed into place.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixk3s.imageMirror.enable` | bool | `false` | Enable containerd registry mirrors via `hosts.toml`. |
+| `nixk3s.imageMirror.host` | str | required when enabled | Hostname or IP of the mirror endpoint as in its certificate; must not be empty. |
+| `nixk3s.imageMirror.port` | port | `5000` | Port of the mirror endpoint. |
+| `nixk3s.imageMirror.scheme` | enum `"https"`, `"http"` | `"https"` | Scheme of the mirror endpoint; `"http"` only for loopback or same-host mirrors. |
+| `nixk3s.imageMirror.address` | nullOr str | `null` | Optional IP address written to `networking.hosts` for `host` when cluster DNS is not the node resolver. |
+| `nixk3s.imageMirror.caPem` | nullOr str | `null` | Optional PEM CA certificate for verifying the mirror's TLS certificate. |
+| `nixk3s.imageMirror.user` | str | `"reader"` | Username for Basic auth when `tokenFile` is set; must not be empty then. |
+| `nixk3s.imageMirror.tokenFile` | nullOr path | `null` | Optional runtime path holding the single-line mirror read token; when `null`, omits the `Authorization` header section. |
+| `nixk3s.imageMirror.registries` | listOf str | `[ "docker.io" "ghcr.io" "quay.io" "lscr.io" "registry.k8s.io" "codeberg.org" "docker.angie.software" ]` | Upstream registries mirrored under `/v2/<registry>`; entries must be non-empty hostnames without slashes. |
+| `nixk3s.imageMirror.certsDir` | str | `"/var/lib/rancher/k3s/agent/etc/containerd/certs.d"` | Containerd `certs.d` directory; must be absolute with no trailing slash. |
+| `nixk3s.imageMirror.containerdSocket` | str | `"/run/k3s/containerd/containerd.sock"` | Containerd socket the script waits for before writing; must be absolute. |
+| `nixk3s.imageMirror.waitAttempts` | positive int | `150` | Number of attempts to wait for the containerd socket. |
+| `nixk3s.imageMirror.waitIntervalSeconds` | positive int | `2` | Delay in seconds between socket wait attempts. |
 
 ### `nixk3s.tenancy` — `nixidyModules.tenancy`
 
@@ -694,6 +724,7 @@ the native and list selections, and the manually triggered heavy job runs the
 | `fra-handover-module-eval` | Evaluates `nixosModules.fra-handover` disabled, enabled with a stub binary, and with empty `imageName`/`user` assertions, then inspects the built image tarball config JSON for `RepoTags`, `Entrypoint`, `User`, `SSL_CERT_FILE`, and `extraEnv`. |
 | `flux-module-eval` | Evaluates `nixosModules.flux` disabled, enabled with a stub `fluxcut` (with and without shards, verifying every argument position and the no-shard arity), and with empty `sourceImage`/shard assertions. |
 | `manifests-prune-module-eval` | Evaluates `nixosModules.manifests-prune` disabled and enabled, asserts the declared set from tmpfiles settings, rules and `sops` paths and the unit ordering, refuses a relative or trailing-slash `manifestsDir`, and runs the real prune script against stales, dangling and dotfile links while keeping declared links, regular files and directories. |
+| `image-mirror-module-eval` | Evaluates `nixosModules.image-mirror` disabled, enabled over https with Basic auth and over http without, asserts the `networking.hosts` entry and unit ordering, refuses an empty host, empty or slashed registries, an empty user with a token file and a relative `certsDir`, and runs the real script against real Unix sockets to verify the generated `hosts.toml` files, their permissions and the missing-socket failure. |
 
 The host check evaluates the configuration; it does not boot a machine. The
 example host configuration uses a `tmpfs` root and exists only to type-check
