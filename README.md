@@ -26,6 +26,7 @@ The flake is evaluated on every system for its modules; only `checks` and
 | `nixosModules` | `manifests-prune` | Removal of undeclared k3s add-on links (`nixk3s.manifestsPrune`). |
 | `nixosModules` | `image-mirror` | Containerd registry mirrors via `hosts.toml` (`nixk3s.imageMirror`). |
 | `nixosModules` | `flux-mcp` | Hardened read-only Flux MCP server backed by a k3s ServiceAccount token (`nixk3s.fluxMcp`). |
+| `nixosModules` | `cilium-datapath` | Cilium datapath prerequisite sysctls, `rp_filter = 0` (`nixk3s.ciliumDatapath`). |
 | `nixosModules` | `default` | Alias for `nixosModules.k3s-host`. |
 | `nixidyModules` | `apps` | The app grammar (`nixk3s.apps`, `nixk3s.appPlatform`). |
 | `nixidyModules` | `tenancy` | The Argo CD AppProject tenancy model (`nixk3s.tenancy`). |
@@ -778,6 +779,7 @@ the native and list selections, and the manually triggered heavy job runs the
 | `manifests-prune-module-eval` | Evaluates `nixosModules.manifests-prune` disabled and enabled, asserts the declared set from tmpfiles settings, rules and `sops` paths and the unit ordering, refuses a relative or trailing-slash `manifestsDir`, and runs the real prune script against stales, dangling and dotfile links while keeping declared links, regular files and directories. |
 | `image-mirror-module-eval` | Evaluates `nixosModules.image-mirror` disabled, enabled over https with Basic auth and over http without, asserts the `networking.hosts` entry and unit ordering, refuses an empty host, empty or slashed registries, an empty user with a token file and a relative `certsDir`, and runs the real script against real Unix sockets to verify the generated `hosts.toml` files, their permissions and the missing-socket failure. |
 | `flux-mcp-module-eval` | Evaluates `nixosModules.flux-mcp` disabled, enabled with defaults and with a custom unit, asserts the kubeconfig and server unit hardening and flags, derives the token Secret name, refuses empty unit, namespace, service account and API server values, and verifies the generated kubeconfig script waits for the derived Secret and starts the server without blocking. |
+| `cilium-datapath-module-eval` | Evaluates `nixosModules.cilium-datapath` enabled, disabled and absent; enabled sets `net.ipv4.conf.default.rp_filter` and `net.ipv4.conf.all.rp_filter` to `0`, and neither disabled nor absent sets either sysctl. |
 | `nixos-assertions-eval` | Evaluates `nixidyModules.nixos-assertions` with no assertions, with two passing entries that must merge into `nixidy.assertions` and render, and with a false entry that must appear in `nixidy.assertions` and stop the render. |
 
 The host check evaluates the configuration; it does not boot a machine. The

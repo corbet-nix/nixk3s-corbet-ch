@@ -6,6 +6,7 @@
 | [`manifests-prune/`](manifests-prune) | `nixosModules.manifests-prune` | Removes symlinks in the k3s auto-deploy manifests directory that the configuration no longer declares; regular files and directories are left alone. |
 | [`image-mirror/`](image-mirror) | `nixosModules.image-mirror` | Writes containerd `certs.d/<registry>/hosts.toml` files pointing pulls through a pull-through mirror first and falling back to upstream automatically. |
 | [`flux-mcp/`](flux-mcp) | `nixosModules.flux-mcp` | Hardened read-only Flux MCP server backed by a k3s ServiceAccount token, restricted to loopback peers. |
+| [`cilium-datapath/`](cilium-datapath) | `nixosModules.cilium-datapath` | Sets `net.ipv4.conf.{all,default}.rp_filter = 0` when enabled; unnumbered pod veths require the reverse-path filter off. |
 | [`tenancy/`](tenancy) | `nixidyModules.tenancy` | The Argo CD AppProject tenancy model and its allowed-destination conventions. |
 | [`apps/`](apps) | `nixidyModules.apps` | The app grammar: apps declare what they NEED, this renders the Application, Namespace, Deployment and Service. |
 | [`addressing/`](addressing) | `nixidyModules.addressing` | The band model: a repository binds a band, its apps take slots inside it, and a slot outside it fails eval. |

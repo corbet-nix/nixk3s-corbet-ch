@@ -46,6 +46,7 @@ in
     manifests-prune = ./modules/manifests-prune;
     image-mirror = ./modules/image-mirror;
     flux-mcp = ./modules/flux-mcp;
+    cilium-datapath = ./modules/cilium-datapath;
     # Keep k3s-host as the default so existing consumers are unaffected.
     default = self.nixosModules.k3s-host;
   };
@@ -345,6 +346,11 @@ in
       flux-mcp-module-eval = import ./checks/flux-mcp-module-eval.nix {
         inherit pkgs lib system;
         fluxMcpModule = self.nixosModules.flux-mcp;
+      };
+
+      cilium-datapath-module-eval = import ./checks/cilium-datapath-module-eval.nix {
+        inherit pkgs lib system;
+        ciliumDatapathModule = self.nixosModules.cilium-datapath;
       };
 
       nixos-assertions-eval = import ./checks/nixos-assertions-eval.nix {
