@@ -10,6 +10,7 @@ let
   dummyUpstream = pkgs.writeText "install.yaml" "---\n";
 
   stubFluxcut = pkgs.writeShellScriptBin "fluxcut" ''
+    test -e "$1" || exit 1
     {
       printf '%s\n' "$1"
       printf '%s\n' "$3"
@@ -26,7 +27,25 @@ let
 
   dummyWorkloads = pkgs.runCommand "dummy-workloads" { } "mkdir -p $out";
 
+  # Nix path literals (not derivations): these exercise string-context
+  # preservation. A `toString` on the option value drops the context that
+  # copies the path into the store, so the sandboxed build cannot see it.
+  pathKeyring = ./flux-fixture-keyring.yaml;
+
+  pathWorkloads = ./flux-fixture-workloads;
+
+  pathUpstream = ./flux-fixture-install.yaml;
+
   stubFluxkeys = pkgs.writeShellScriptBin "fluxkeys" ''
+    for arg in "$@"; do
+      case "$arg" in
+        --flux-secret | --namespace | --secret-name | --from-keyring | --output) ;;
+        "$out" | "<OUT>") ;;
+        /*)
+          test -e "$arg" || exit 1
+          ;;
+      esac
+    done
     out=""
     args=()
     while [ $# -gt 0 ]; do
@@ -139,6 +158,31 @@ let
     };
   };
 
+  enabledWithPathKeyring = evalSystem {
+    nixk3s.flux = enabledBase // {
+      shards = [ ];
+      upstreamManifest = pathUpstream;
+      signers = {
+        enable = true;
+        fluxkeysPackage = stubFluxkeys;
+        keyringFile = pathKeyring;
+      };
+    };
+  };
+
+  enabledWithPathWorkloads = evalSystem {
+    nixk3s.flux = enabledBase // {
+      shards = [ ];
+      upstreamManifest = pathUpstream;
+      signers = {
+        enable = true;
+        fluxkeysPackage = stubFluxkeys;
+        workloadsDir = pathWorkloads;
+        namespace = "gitops";
+      };
+    };
+  };
+
   neitherKeyringNorWorkloads = evalSystem {
     nixk3s.flux = enabledBase // {
       shards = [ ];
@@ -205,6 +249,12 @@ assert enabledWithWorkloads.config.nixk3s.flux.signers.secretName == "gitops-sig
 assert
   enabledWithWorkloads.config.nixk3s.flux.signers.manifest
   == enabledWithWorkloads.config.services.k3s.manifests."gitops-signers".source;
+assert
+  enabledWithPathKeyring.config.nixk3s.flux.signers.manifest
+  == enabledWithPathKeyring.config.services.k3s.manifests."flux-system-signers".source;
+assert
+  enabledWithPathWorkloads.config.nixk3s.flux.signers.manifest
+  == enabledWithPathWorkloads.config.services.k3s.manifests."gitops-signers".source;
 assert hasFailedAssertion neitherKeyringNorWorkloads
   "nixk3s.flux.signers requires exactly one of keyringFile or workloadsDir.";
 assert hasFailedAssertion bothKeyringAndWorkloads
@@ -218,6 +268,14 @@ pkgs.runCommand "nixk3s-flux-module-eval"
     noShardsManifest = enabledNoShards.config.services.k3s.manifests.flux.source;
     keyringManifest = enabledWithKeyring.config.services.k3s.manifests."flux-system-signers".source;
     workloadsManifest = enabledWithWorkloads.config.services.k3s.manifests."gitops-signers".source;
+    pathKeyringManifest =
+      enabledWithPathKeyring.config.services.k3s.manifests."flux-system-signers".source;
+    pathWorkloadsManifest =
+      enabledWithPathWorkloads.config.services.k3s.manifests."gitops-signers".source;
+    pathUpstreamManifest = enabledWithPathKeyring.config.services.k3s.manifests.flux.source;
+    expectedPathKeyring = pathKeyring;
+    expectedPathWorkloads = pathWorkloads;
+    expectedPathUpstream = pathUpstream;
     expectedUpstream = dummyUpstream;
     expectedSourceImage = sourceImage;
     expectedKustomizeImage = kustomizeImage;
@@ -258,6 +316,32 @@ pkgs.runCommand "nixk3s-flux-module-eval"
     test "$(sed -n '7p' "$workloadsManifest")" = "<OUT>"
     test "$(sed -n '8p' "$workloadsManifest")" = "$expectedWorkloads"
     test "$(wc -l < "$workloadsManifest")" -eq 8
+
+    test "$(sed -n '1p' "$pathKeyringManifest")" = "--flux-secret"
+    test "$(sed -n '2p' "$pathKeyringManifest")" = "--namespace"
+    test "$(sed -n '3p' "$pathKeyringManifest")" = "flux-system"
+    test "$(sed -n '4p' "$pathKeyringManifest")" = "--secret-name"
+    test "$(sed -n '5p' "$pathKeyringManifest")" = "flux-system-signers"
+    test "$(sed -n '6p' "$pathKeyringManifest")" = "--from-keyring"
+    test "$(sed -n '7p' "$pathKeyringManifest")" = "$expectedPathKeyring"
+    test "$(sed -n '8p' "$pathKeyringManifest")" = "--output"
+    test "$(sed -n '9p' "$pathKeyringManifest")" = "<OUT>"
+    test "$(wc -l < "$pathKeyringManifest")" -eq 9
+    test -e "$(sed -n '7p' "$pathKeyringManifest")"
+
+    test "$(sed -n '1p' "$pathWorkloadsManifest")" = "--flux-secret"
+    test "$(sed -n '2p' "$pathWorkloadsManifest")" = "--namespace"
+    test "$(sed -n '3p' "$pathWorkloadsManifest")" = "gitops"
+    test "$(sed -n '4p' "$pathWorkloadsManifest")" = "--secret-name"
+    test "$(sed -n '5p' "$pathWorkloadsManifest")" = "gitops-signers"
+    test "$(sed -n '6p' "$pathWorkloadsManifest")" = "--output"
+    test "$(sed -n '7p' "$pathWorkloadsManifest")" = "<OUT>"
+    test "$(sed -n '8p' "$pathWorkloadsManifest")" = "$expectedPathWorkloads"
+    test "$(wc -l < "$pathWorkloadsManifest")" -eq 8
+    test -e "$(sed -n '8p' "$pathWorkloadsManifest")"
+
+    test "$(sed -n '1p' "$pathUpstreamManifest")" = "$expectedPathUpstream"
+    test -e "$(sed -n '1p' "$pathUpstreamManifest")"
 
     printf 'ok\n' > "$out"
   ''

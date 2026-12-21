@@ -9,7 +9,7 @@
 let
   cfg = config.nixk3s.flux;
 
-  upstreamArg = lib.escapeShellArg (toString cfg.upstreamManifest);
+  upstreamArg = lib.escapeShellArg "${cfg.upstreamManifest}";
 
   controllers = pkgs.runCommand "flux-${cfg.version}.yaml" { } ''
     ${lib.getExe cfg.fluxcutPackage} \
@@ -28,7 +28,7 @@ let
           --flux-secret \
           --namespace ${lib.escapeShellArg cfg.signers.namespace} \
           --secret-name ${lib.escapeShellArg cfg.signers.secretName} \
-          --from-keyring ${lib.escapeShellArg (toString cfg.signers.keyringFile)} \
+          --from-keyring ${lib.escapeShellArg "${cfg.signers.keyringFile}"} \
           --output "$out"
       ''
     else if cfg.signers.workloadsDir != null then
@@ -38,7 +38,7 @@ let
           --namespace ${lib.escapeShellArg cfg.signers.namespace} \
           --secret-name ${lib.escapeShellArg cfg.signers.secretName} \
           --output "$out" \
-          ${lib.escapeShellArg (toString cfg.signers.workloadsDir)}
+          ${lib.escapeShellArg "${cfg.signers.workloadsDir}"}
       ''
     else
       pkgs.runCommand "${cfg.signers.manifestName}.yaml" { } ''
@@ -202,7 +202,7 @@ in
       internal = false;
       defaultText = lib.literalExpression "rendered <signers.manifestName>.yaml derivation";
       description = ''
-        The rendered `${cfg.signers.manifestName}.yaml` derivation
+        The rendered `<signers.manifestName>.yaml` derivation
         produced by running `fluxkeys`, exposed when
         `nixk3s.flux.signers.enable` is `true`. The same derivation
         is registered under
